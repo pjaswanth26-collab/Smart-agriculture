@@ -16,16 +16,31 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 from PIL import Image
 
-try:
-    import tensorflow as tf  # type: ignore
-
-    HAS_TF = True
-except ImportError:
-    tf = None
-    HAS_TF = False
-
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WEIGHTS_PATH = BACKEND_ROOT / "data" / "plant_disease_mobilenetv2.h5"
+
+# TensorFlow is a large optional dependency. The default image-feature fallback
+# needs only NumPy and Pillow, so avoid importing TensorFlow unless model weights
+# are actually available.
+_configured_weights = os.getenv("DISEASE_WEIGHTS_PATH")
+_weights_candidate = (
+    Path(_configured_weights)
+    if _configured_weights and Path(_configured_weights).is_absolute()
+    else BACKEND_ROOT / _configured_weights
+    if _configured_weights
+    else DEFAULT_WEIGHTS_PATH
+)
+if _weights_candidate.exists():
+    try:
+        import tensorflow as tf  # type: ignore
+
+        HAS_TF = True
+    except ImportError:
+        tf = None
+        HAS_TF = False
+else:
+    tf = None
+    HAS_TF = False
 
 DISEASE_CLASSES = [
     "Healthy",

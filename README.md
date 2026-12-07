@@ -11,7 +11,7 @@ An integrated, full-stack decision-support web platform for farmers and agricult
 - **Frontend:** React 18 (Vite), Tailwind CSS, Axios, React Router, Lucide Icons
 - **Backend:** Python FastAPI, Pydantic v2, Uvicorn ASGI, CORS enabled
 - **Database:** SQLite via SQLAlchemy ORM (configurable via `DATABASE_URL` for MySQL migration)
-- **Machine Learning:** Scikit-learn, XGBoost, Pandas, NumPy, Pillow, TensorFlow/Keras MobileNetV2 wrapper (with deterministic fallbacks so every endpoint works out of the box)
+- **Machine Learning:** Scikit-learn, XGBoost, Pandas, NumPy, Pillow, and an optional TensorFlow/Keras MobileNetV2 model (with a deterministic fallback so the API works out of the box)
 
 ---
 
@@ -101,7 +101,7 @@ npm run build
 ## Optional Dataset, Weights & API Key
 
 1. **Crop Recommendation Dataset:** Place Kaggle's `Crop_recommendation.csv` (`N, P, K, temperature, humidity, ph, rainfall, label`) into `backend/data/` and re-run `python -m app.ml.train_crop_model`.
-2. **PlantVillage MobileNetV2 Weights:** Place your trained Keras `.h5` weights at `backend/data/plant_disease_mobilenetv2.h5` (or configure `DISEASE_WEIGHTS_PATH` in `backend/.env`). Without `.h5` weights, `disease_detector.py` automatically runs its deterministic 224×224 RGB image-feature heuristic fallback.
+2. **PlantVillage MobileNetV2 Weights (optional):** Install TensorFlow with `pip install tensorflow`, then place your trained Keras `.h5` model at `backend/data/plant_disease_mobilenetv2.h5` (or configure `DISEASE_WEIGHTS_PATH` in `backend/.env`). Without weights, `disease_detector.py` runs its deterministic 224×224 RGB image-feature fallback without importing TensorFlow.
 3. **OpenWeatherMap Live Data:** Set `WEATHER_API_KEY=your_key` in `backend/.env`. When omitted, `/api/weather` serves deterministic mock weather and 3-day forecasts seamlessly.
 
 ---
