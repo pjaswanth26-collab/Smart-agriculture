@@ -1,0 +1,3 @@
+# Place optional external datasets or pre-trained weights here:
+# - Crop_recommendation.csv (N, P, K, temperature, humidity, ph, rainfall, label)
+# - plant_disease_mobilenetv2.h5 (Keras MobileNetV2 PlantVillage weights)

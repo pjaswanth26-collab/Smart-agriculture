@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Environment / Secrets
+.env
+backend/.env
+frontend/.env
+
+# Generated ML artifacts & optional large datasets/weights
+backend/app/ml/artifacts/
+backend/data/*.csv
+backend/data/*.h5
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
