@@ -2,7 +2,7 @@
 import React from 'react'
 import { Activity, Menu, Sprout, Bell, Search } from 'lucide-react'
 
-export default function Navbar({ onMenuToggle, health }) {
+export default function Navbar({ onMenuToggle, health, onLogout }) {
   const isHealthy = health?.status === 'healthy'
 
   return (
@@ -66,7 +66,7 @@ export default function Navbar({ onMenuToggle, health }) {
                 ? 'Connecting...'
                 : isHealthy
                   ? 'System Online'
-                  : 'System Degraded'}
+                  : health?.status === 'offline' ? 'Offline' : 'System Degraded'}
             </span>
             <span
               className={`h-2 w-2 rounded-full ${
@@ -77,10 +77,11 @@ export default function Navbar({ onMenuToggle, health }) {
 
           <button
             type="button"
-            aria-label="Notifications"
+            aria-label="Logout"
+            onClick={onLogout}
             className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-100/10 bg-[#103B2B] text-emerald-100/70 transition hover:bg-[#174C36]"
           >
-            <Bell size={17} />
+            <span className="text-xs">Exit</span>
           </button>
         </div>
       </div>
