@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from dotenv import load_dotenv
 from jose import jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
@@ -17,6 +18,7 @@ pwd_context = CryptContext(
     deprecated="auto"
 )
 
+load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
@@ -54,6 +56,8 @@ def register(
     user_data: schemas.UserRegister,
     db: Session = Depends(get_db)
 ):
+    if not SECRET_KEY:
+        raise HTTPException(status_code=503, detail="SECRET_KEY is not configured; set it in backend/.env and restart the server")
     email = user_data.email.strip().lower()
 
     existing_user = db.query(models.User).filter(
