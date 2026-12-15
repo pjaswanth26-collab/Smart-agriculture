@@ -160,6 +160,7 @@ export default function Login() {
               </p>
             )}
 
+            <div className="agro-signup"><Link to="/forgot-password">Forgot Password?</Link></div>
             <div className="agro-signup">
               Don't have an account?
               <Link to="/register">Create Account</Link>
