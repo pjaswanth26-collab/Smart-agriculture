@@ -100,3 +100,6 @@ export const loginUser = async (userData) => {
 
   return response.data
 }
+
+export const fetchCurrentUser = async () => (await apiClient.get('/api/auth/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('access_token') } })).data
+export const logoutUser = () => { localStorage.removeItem('access_token'); localStorage.removeItem('user') }
