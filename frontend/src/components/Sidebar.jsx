@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/farms', label: 'Farm Management', icon: MapPin },
   { to: '/crops', label: 'Crop Management', icon: Wheat },
   { to: '/recommend-crop', label: 'Crop Recommendation', icon: Sprout },
@@ -73,7 +73,7 @@ export default function Sidebar({ open, onClose }) {
             <NavLink
               key={to}
               to={to}
-              end={to === '/'}
+              end={to === '/dashboard'}
               onClick={onClose}
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 rounded-xl px-3.5 py-3 text-[13px] font-semibold transition-all duration-200 ${
