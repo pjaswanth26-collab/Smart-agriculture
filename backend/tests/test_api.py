@@ -164,7 +164,10 @@ def test_disease_detection_and_weather_and_history():
         "Late Blight",
         "Leaf Spot",
         "Powdery Mildew",
+        "Inconclusive",
     }
+    if disease_data["predicted_class"] == "Inconclusive":
+        assert disease_data["confidence"] == 0
     assert disease_data["image_metadata"]["preprocessed_shape"] == [224, 224, 3]
     assert "Preliminary decision-support guidance only" in disease_data["disclaimer"]
 
