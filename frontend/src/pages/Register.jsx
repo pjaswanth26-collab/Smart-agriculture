@@ -51,16 +51,15 @@ export default function Register() {
     setMessage('')
 
     try {
-      const result = await registerUser({
+      await registerUser({
       name: form.name.trim(),
       email: form.email.trim().toLowerCase(),
       password: form.password
      })
 
-     console.log('Registration successful:', result)
 
       setMessageType('success')
-      setMessage('Account created successfully! Redirecting to login...')
+      setMessage('Account created successfully! Opening dashboard...')
 
       setForm({
         name: '',
@@ -70,7 +69,7 @@ export default function Register() {
       })
 
       setTimeout(() => {
-        navigate('/login')
+        navigate('/dashboard', { replace: true })
       }, 1200)
 
     } catch (error) {
