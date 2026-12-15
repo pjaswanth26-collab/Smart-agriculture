@@ -184,8 +184,11 @@ class DiseaseDetector:
             confidence = round(float(probs[top_idx]) * 100.0, 2)
             model_used = "MobileNetV2 (Keras CNN)"
         else:
-            predicted_class, confidence = self._heuristic_classify(arr)
-            model_used = "MobileNetV2 Pipeline (Image-Feature Fallback)"
+            predicted_class, confidence = "Inconclusive", 0.0
+            model_used = "Trained disease model unavailable"
+
+        if predicted_class == "Inconclusive" or confidence < 80:
+            return {"predicted_class": "Inconclusive", "confidence": 0.0, "severity": "No reliable diagnosis", "model_used": model_used, "preventive_care_tips": ["Upload a clear plant leaf photo. A validated plant disease model is required for reliable screening."], "image_metadata": metadata}
 
         guide = PREVENTIVE_CARE_GUIDE.get(
             predicted_class,
