@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from dotenv import load_dotenv
-from jose import jwt
+from jose import JWTError, jwt
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.exc import IntegrityError
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -77,7 +79,11 @@ def register(
     )
 
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Email already registered")
     db.refresh(user)
 
     token = create_access_token(user.id)
@@ -116,3 +122,21 @@ def login(
         "token_type": "bearer",
         "user": user
     }
+
+
+bearer = HTTPBearer(auto_error=False)
+
+@router.get("/me", response_model=schemas.UserResponse)
+def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
+    unauthorized = HTTPException(status_code=401, detail="Invalid or expired session", headers={"WWW-Authenticate": "Bearer"})
+    if not credentials or not SECRET_KEY:
+        raise unauthorized
+    try:
+        payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM], options={"require_exp": True, "require_sub": True})
+        user_id = int(payload["sub"])
+    except (JWTError, ValueError, TypeError, KeyError):
+        raise unauthorized
+    user = db.get(models.User, user_id)
+    if user is None:
+        raise unauthorized
+    return user
