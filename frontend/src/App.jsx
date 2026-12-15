@@ -7,7 +7,7 @@ import {
   Routes
 } from 'react-router-dom'
 
-import { fetchHealth } from './api/client'
+import { fetchHealth, fetchCurrentUser, logoutUser } from './api/client'
 import Navbar from './components/Navbar'
 import Sidebar from './components/Sidebar'
 
@@ -44,9 +44,11 @@ function DashboardLayout() {
     }
 
     loadHealth()
+    const timer = setInterval(loadHealth, 15000)
 
     return () => {
       mounted = false
+      clearInterval(timer)
     }
   }, [])
 
@@ -55,6 +57,7 @@ function DashboardLayout() {
       <Navbar
         onMenuToggle={() => setSidebarOpen(prev => !prev)}
         health={health}
+        onLogout={() => { logoutUser(); window.location.replace('/login') }}
       />
 
       <div className="flex flex-1">
@@ -82,6 +85,24 @@ function DashboardLayout() {
   )
 }
 
+function ProtectedDashboard() {
+  const [state, setState] = useState('checking')
+  useEffect(() => {
+    let active = true
+    if (!localStorage.getItem('access_token')) { setState('denied'); return }
+    fetchCurrentUser().then(() => { if (active) setState('allowed') }).catch(error => {
+      if (!active) return
+      if (error?.response?.status === 401) { logoutUser(); setState('denied') }
+      else setState('offline')
+    })
+    return () => { active = false }
+  }, [])
+  if (state === 'denied') return <Navigate to="/login" replace />
+  if (state === 'checking') return <p className="p-6">Checking session...</p>
+  if (state === 'offline') return <div className="p-6">Cannot verify session. Check the backend and <button className="underline" onClick={() => window.location.reload()}>retry</button>.</div>
+  return <DashboardLayout />
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -89,7 +110,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/*" element={<DashboardLayout />} />
+        <Route path="/*" element={<ProtectedDashboard />} />
       </Routes>
     </BrowserRouter>
   )
