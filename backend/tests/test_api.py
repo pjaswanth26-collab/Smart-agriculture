@@ -17,6 +17,7 @@ if str(BACKEND_DIR) not in sys.path:
 TEST_DB_PATH = BACKEND_DIR / "test_agronexa.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
 os.environ["WEATHER_API_KEY"] = ""
+os.environ["SECRET_KEY"] = "test-only-key-not-for-production-123456789"
 
 from app.database import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
@@ -187,3 +188,19 @@ def test_disease_detection_and_weather_and_history():
     assert hist_res.status_code == 200
     modules = {entry["module_type"] for entry in hist_res.json()}
     assert {"crop", "fertilizer", "disease", "irrigation"}.issubset(modules)
+
+
+def test_authentication():
+    payload = {"name": "Test Farmer", "email": "farmer@example.com", "password": "test-password-123"}
+    registered = client.post("/api/auth/register", json=payload)
+    assert registered.status_code == 200, registered.text
+    assert "hashed_password" not in registered.json()["user"]
+    assert client.post("/api/auth/register", json=payload).status_code == 400
+    login = client.post("/api/auth/login", json={"email": payload["email"], "password": payload["password"]})
+    assert login.status_code == 200, login.text
+    assert client.post("/api/auth/login", json={"email": payload["email"], "password": "wrong"}).status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer invalid"}).status_code == 401
+    me = client.get("/api/auth/me", headers={"Authorization": "Bearer " + login.json()["access_token"]})
+    assert me.status_code == 200, me.text
+    assert me.json()["email"] == payload["email"]
