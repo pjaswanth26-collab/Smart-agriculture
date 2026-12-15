@@ -101,3 +101,14 @@ class RecommendationHistory(Base):
     prediction_output = Column(Text, nullable=False)
     confidence_or_notes = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+class User(Base):
+    """Registered AgroNexa user account."""
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(120), nullable=False)
+    email = Column(String(150), unique=True, index=True, nullable=False)
+    hashed_password = Column(String(255), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)

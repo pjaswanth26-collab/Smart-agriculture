@@ -1,0 +1,526 @@
+
+.auth-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 15% 20%, rgba(22, 163, 74, 0.15), transparent 40%),
+    radial-gradient(ellipse at 85% 85%, rgba(34, 197, 94, 0.10), transparent 40%),
+    #080d09;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 35px 20px;
+  color: #f0fdf4;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: absolute;
+  top: 30px;
+  left: 7%;
+  font-size: 25px;
+  font-weight: 800;
+  color: white;
+}
+
+.auth-brand > span > span {
+  color: #22c55e;
+}
+
+.brand-logo {
+  background: #14532d;
+  color: #4ade80;
+  padding: 9px;
+  border-radius: 12px;
+  display: flex;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: rgba(17, 29, 21, 0.92);
+  border: 1px solid rgba(74, 222, 128, 0.19);
+  border-radius: 22px;
+  padding: 38px;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(15px);
+}
+
+.register-card {
+  max-width: 470px;
+  padding: 30px 38px;
+}
+
+.auth-icon {
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(34, 197, 94, 0.13);
+  color: #4ade80;
+  border-radius: 16px;
+  margin-bottom: 24px;
+}
+
+.auth-subtitle {
+  color: #4ade80;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  margin-bottom: 9px;
+}
+
+.auth-card h1 {
+  font-size: 27px;
+  font-weight: 750;
+  color: #f0fdf4;
+  margin-bottom: 9px;
+}
+
+.auth-description {
+  color: #9ca3af;
+  font-size: 14px;
+  margin-bottom: 27px;
+}
+
+.auth-card form {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-card label {
+  color: #d1fae5;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+
+.auth-input {
+  height: 49px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 13px;
+  margin-bottom: 20px;
+  background: #0a120d;
+  border: 1px solid #263c2d;
+  border-radius: 10px;
+  color: #4ade80;
+  transition: border 0.2s;
+}
+
+.auth-input:focus-within {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.1);
+}
+
+.auth-input input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: white;
+  font-size: 14px;
+}
+
+.auth-input input::placeholder {
+  color: #64748b;
+}
+
+.password-toggle {
+  background: transparent;
+  border: none;
+  color: #9ca3af;
+  cursor: pointer;
+  display: flex;
+}
+
+.auth-button {
+  width: 100%;
+  height: 49px;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #041108;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+  margin-top: 7px;
+  transition: 0.2s;
+}
+
+.auth-button:hover {
+  background: #4ade80;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(34, 197, 94, 0.2);
+}
+
+.auth-footer {
+  text-align: center;
+  color: #9ca3af;
+  font-size: 13px;
+  margin-top: 25px;
+}
+
+.auth-footer a {
+  color: #4ade80;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.auth-footer a:hover {
+  text-decoration: underline;
+}
+
+.auth-message {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.1);
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  margin-top: 14px;
+}
+
+.auth-bottom {
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 30px;
+  text-align: center;
+}
+
+@media (max-width: 500px) {
+  .auth-brand {
+    position: static;
+    align-self: flex-start;
+    margin-bottom: 30px;
+  }
+
+  .auth-card,
+  .register-card {
+    padding: 26px 22px;
+  }
+
+  .auth-card h1 {
+    font-size: 23px;
+  }
+}
+
+/* AGRO NEXA PREMIUM FARM LOGIN */
+
+.agro-login {
+  min-height: 100vh;
+  background: #082b16;
+  color: #fff;
+  font-family: Arial, sans-serif;
+  padding: 0 5%;
+}
+
+.agro-header {
+  height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.agro-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: white;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-decoration: none;
+}
+
+.agro-logo > span:last-child > span {
+  color: #d5ff45;
+}
+
+.agro-logo-icon {
+  width: 45px;
+  height: 45px;
+  background: #d5ff45;
+  color: #082b16;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.agro-header-text {
+  color: #a6c1a9;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+
+.agro-login-content {
+  min-height: 690px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(213,255,69,.15);
+}
+
+/* FARM IMAGE SIDE */
+
+.agro-farm-side {
+  min-height: 690px;
+  padding: 75px 8%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+
+  background:
+    linear-gradient(90deg, rgba(3,30,12,.82), rgba(3,30,12,.35)),
+    url("https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1400")
+    center / cover no-repeat;
+}
+
+.farm-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #d5ff45;
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: bold;
+}
+
+.farm-label span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d5ff45;
+}
+
+.agro-farm-side h1 {
+  font-size: clamp(38px, 4.5vw, 62px);
+  line-height: 1.16;
+  margin: 28px 0 20px;
+  font-weight: 800;
+  letter-spacing: -2px;
+}
+
+.agro-farm-side h1 span {
+  color: #d5ff45;
+}
+
+.agro-farm-side > p {
+  max-width: 440px;
+  line-height: 1.9;
+  color: #e1ebdf;
+  font-size: 15px;
+}
+
+.farm-bottom {
+  position: absolute;
+  bottom: 40px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #d5ff45;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+/* LOGIN FORM SIDE */
+
+.agro-form-side {
+  background: #0b351c;
+  padding: 55px 9%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.agro-form-card {
+  width: 100%;
+  max-width: 390px;
+}
+
+.form-leaf-icon {
+  width: 55px;
+  height: 55px;
+  background: rgba(213,255,69,.12);
+  border: 1px solid rgba(213,255,69,.35);
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  color: #d5ff45;
+  margin-bottom: 32px;
+}
+
+.form-eyebrow {
+  color: #d5ff45;
+  font-size: 11px;
+  letter-spacing: 3px;
+  font-weight: bold;
+}
+
+.agro-form-card h2 {
+  font-size: 30px;
+  margin: 15px 0 10px;
+  color: #fff;
+}
+
+.form-description {
+  color: #b1c5b4;
+  font-size: 13px;
+  line-height: 1.7;
+  margin-bottom: 32px;
+}
+
+.agro-form-card form {
+  display: flex;
+  flex-direction: column;
+}
+
+.agro-form-card label {
+  font-size: 13px;
+  color: #e2eee3;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.agro-input {
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 15px;
+  border: 1px solid #376344;
+  border-radius: 9px;
+  background: #092a16;
+  color: #d5ff45;
+  margin-bottom: 23px;
+}
+
+.agro-input:focus-within {
+  border-color: #d5ff45;
+  box-shadow: 0 0 12px rgba(213,255,69,.10);
+}
+
+.agro-input input {
+  flex: 1;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: white !important;
+  font-size: 13px;
+}
+
+.agro-input input::placeholder {
+  color: #8da592;
+}
+
+.agro-eye {
+  display: flex;
+  border: none;
+  background: transparent;
+  color: #b5cbb9;
+  cursor: pointer;
+}
+
+.agro-submit {
+  height: 55px;
+  border: none;
+  border-radius: 30px;
+  background: #d5ff45;
+  color: #082b16;
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: .25s;
+}
+
+.agro-submit:hover {
+  background: #e5ff85;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(213,255,69,.15);
+}
+
+.agro-message {
+  color: #d5ff45;
+  font-size: 12px;
+  margin-top: 15px;
+  line-height: 1.5;
+}
+
+.agro-signup {
+  text-align: center;
+  margin-top: 30px;
+  font-size: 12px;
+  color: #b5cbb9;
+}
+
+.agro-signup a {
+  color: #d5ff45;
+  text-decoration: none;
+  font-weight: bold;
+  margin-left: 5px;
+}
+
+.agro-secure {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: #8ca894;
+  font-size: 10px;
+  margin-top: 30px;
+}
+
+.agro-footer {
+  text-align: center;
+  padding: 25px 0;
+  color: #91a994;
+  font-size: 11px;
+}
+
+/* MOBILE */
+
+@media(max-width: 850px) {
+  .agro-login {
+    padding: 0 15px;
+  }
+
+  .agro-header {
+    height: 75px;
+  }
+
+  .agro-header-text {
+    display: none;
+  }
+
+  .agro-login-content {
+    grid-template-columns: 1fr;
+  }
+
+  .agro-farm-side {
+    min-height: 350px;
+    padding: 45px 25px;
+  }
+
+  .agro-farm-side h1 {
+    font-size: 38px;
+  }
+
+  .agro-form-side {
+    padding: 45px 25px;
+  }
+}

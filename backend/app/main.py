@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import check_db_connection, init_db
 from app.ml.crop_predictor import crop_predictor
 from app.ml.disease_detector import disease_detector
-from app.routers import crops, farms, ml_services, weather
+from app.routers import auth, crops, farms, ml_services, weather
 from app.schemas import HealthResponse, MANDATORY_DISCLAIMER
 
 load_dotenv()
@@ -49,7 +49,7 @@ app.include_router(farms.router)
 app.include_router(crops.router)
 app.include_router(ml_services.router)
 app.include_router(weather.router)
-
+app.include_router(auth.router)
 
 @app.get("/", tags=["System"])
 def read_root() -> dict:

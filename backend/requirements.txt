@@ -13,3 +13,5 @@ xgboost>=2.0.3
 joblib>=1.4.2
 pillow>=10.3.0
 pytest>=8.2.0
+passlib[bcrypt]
+python-jose[cryptography]
