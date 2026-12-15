@@ -12,6 +12,7 @@ import Navbar from './components/Navbar'
 import Sidebar from './components/Sidebar'
 
 import Login from './pages/Login'
+import PasswordRecovery from './pages/PasswordRecovery'
 import Register from './pages/Register'
 
 import CropManagement from './pages/CropManagement'
@@ -109,6 +110,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<PasswordRecovery />} />
+        <Route path="/reset-password" element={<PasswordRecovery />} />
         <Route path="/register" element={<Register />} />
         <Route path="/*" element={<ProtectedDashboard />} />
       </Routes>
