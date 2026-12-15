@@ -26,7 +26,7 @@ export default function Register() {
     name: '',
     email: '',
     location: '',
-    password: ''
+    password: '', confirmPassword: ''
   })
 
   const handleChange = (e) => {
@@ -47,6 +47,7 @@ export default function Register() {
       return
     }
 
+    if (form.password !== form.confirmPassword) { setMessageType('error'); setMessage('Passwords do not match.'); return }
     setLoading(true)
     setMessage('')
 
@@ -184,6 +185,8 @@ export default function Register() {
             </button>
           </div>
 
+          <label>Confirm Password</label>
+          <div className="auth-input"><Lock size={18}/><input type="password" name="confirmPassword" value={form.confirmPassword} onChange={handleChange} required minLength={8} maxLength={128}/></div>
           <button
             type="submit"
             className="auth-button"
