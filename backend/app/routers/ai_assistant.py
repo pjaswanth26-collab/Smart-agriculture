@@ -15,7 +15,13 @@ from app.models import AIConversation
 from app.models import User
 from app.routers.auth import require_current_user
 from app.services import local_speech
-from app.services.ai_assistant import SUPPORTED_LANGUAGES, handle_ai_chat
+from app.services.ai_assistant import (
+    AIReplyUnavailable,
+    SUPPORTED_LANGUAGES,
+    UnsupportedReplyLanguage,
+    handle_ai_chat,
+    normalize_language,
+)
 
 router = APIRouter(prefix="/api/ai", tags=["AgroNexa AI"])
 
@@ -48,10 +54,11 @@ async def transcribe_question(
     language: str = Form(default="en", max_length=10),
     _: User = Depends(require_current_user),
 ) -> dict:
-    if not local_speech.available():
-        raise HTTPException(503, "The local speech model is not installed on the server.")
+    language = normalize_language(language)
     if language not in SUPPORTED_LANGUAGES:
         raise HTTPException(422, "Select a supported speech language.")
+    if not local_speech.available():
+        raise HTTPException(503, "The local speech model is not installed on the server. You can type your question.")
     limit = 4 * 1024 * 1024
     recording = await audio.read(limit + 1)
     if not recording or len(recording) > limit:
@@ -83,25 +90,33 @@ async def chat_with_agronexa(
         .limit(6)
         .all()
     )
-    result = await handle_ai_chat(
-        db=db,
-        message=payload.message,
-        language=payload.language,
-        city=payload.city,
-        lat=payload.lat,
-        lon=payload.lon,
-        user_id=current_user.id,
-        confirm_reminder=payload.confirm_reminder,
-        ai_execution_mode=payload.ai_execution_mode,
-        recent_turns=[{"role": turn.role, "content": turn.content[:600]} for turn in reversed(recent)],
-    )
+    language = normalize_language(payload.language)
+    if language is None:
+        raise HTTPException(422, "Select one of the six supported assistant languages.")
+    try:
+        result = await handle_ai_chat(
+            db=db,
+            message=payload.message,
+            language=language,
+            city=payload.city,
+            lat=payload.lat,
+            lon=payload.lon,
+            user_id=current_user.id,
+            confirm_reminder=payload.confirm_reminder,
+            ai_execution_mode=payload.ai_execution_mode,
+            recent_turns=[{"role": turn.role, "content": turn.content[:600]} for turn in reversed(recent)],
+        )
+    except AIReplyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except UnsupportedReplyLanguage as exc:
+        raise HTTPException(422, str(exc)) from exc
 
     db.add(
         AIConversation(
             user_id=current_user.id,
             session_id=payload.session_id,
             role="user",
-            language=payload.language if payload.language in SUPPORTED_LANGUAGES else "en",
+            language=result["language"] if language == "auto" else language,
             content=payload.message,
         )
     )
@@ -149,3 +164,4 @@ def get_chat_history(
         }
         for r in reversed(rows)
     ]
+

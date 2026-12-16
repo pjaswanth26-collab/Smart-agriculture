@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -409,19 +410,27 @@ def test_ai_chat_uses_only_owner_history_and_preserves_reply_provider(monkeypatc
     assert client.post("/api/ai/chat", json=payload, headers={"Authorization": ""}).status_code == 401
 
 
-def test_ai_chat_falls_back_to_english_voice_when_provider_unavailable(monkeypatch):
+def test_ai_chat_explains_missing_credentials_and_keeps_english_local_guidance(monkeypatch):
     for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "OLLAMA_BASE_URL"):
         monkeypatch.delenv(key, raising=False)
     response = client.post("/api/ai/chat", json={
         "session_id": "voice-fallback", "message": "pest prevention", "language": "kn",
     })
+    assert response.status_code == 503, response.text
+    assert "configured Gemini, OpenAI, or Ollama" in response.json()["detail"]
+    assert client.get("/api/ai/history", params={"session_id": "voice-fallback"}).json() == []
+
+    response = client.post("/api/ai/chat", json={
+        "session_id": "voice-fallback", "message": "pest prevention", "language": "en-IN",
+    })
     assert response.status_code == 200, response.text
     result = response.json()
+    assert "credentials" in result["notice"]
     assert result["provider"] == "Grounded Local Tool Engine"
     assert result["speech_code"] == "en-IN"
     assert "Inspect leaf undersides" in result["reply"]
     history = client.get("/api/ai/history", params={"session_id": "voice-fallback"}).json()
-    assert [turn["language"] for turn in history] == ["kn", "en"]
+    assert [turn["language"] for turn in history] == ["en", "en"]
 
 
 def test_ai_chat_provider_http_failure_returns_local_reply(monkeypatch):
@@ -459,3 +468,90 @@ def test_voice_transcription_requires_sign_in_and_handles_empty_results(monkeypa
     assert client.post(path, files=clip).status_code == 422
     monkeypatch.setattr(local_speech, "transcribe", lambda audio, language: "How can I prevent pests?")
     assert client.post(path, files=clip).json() == {"transcript": "How can I prevent pests?"}
+
+
+@pytest.mark.parametrize("code, locale, name, question, reply", [
+    ("en", "en-IN", "English", "How do I care for tomato plants?", "Check the soil before watering."),
+    ("kn", "kn-IN", "Kannada", "ಟೊಮೇಟೊ ಗಿಡಕ್ಕೆ ನೀರು ಯಾವಾಗ ಕೊಡಬೇಕು?", "ಮಣ್ಣಿನ ತೇವವನ್ನು ಮೊದಲು ನೋಡಿ."),
+    ("te", "te-IN", "Telugu", "టమాటా మొక్కలకు నీరు ఎప్పుడు పెట్టాలి?", "ముందుగా నేల తేమను చూడండి."),
+    ("hi", "hi-IN", "Hindi", "टमाटर की सिंचाई कब करूँ?", "पहले मिट्टी की नमी देखें।"),
+    ("ta", "ta-IN", "Tamil", "தக்காளிக்கு எப்போது தண்ணீர் விட வேண்டும்?", "முதலில் மண்ணின் ஈரத்தைப் பாருங்கள்."),
+    ("mr", "mr-IN", "Marathi", "टोमॅटोला पाणी कधी द्यावे?", "आधी मातीतील ओलावा तपासा."),
+])
+def test_multilingual_chat_and_transcription_routing(monkeypatch, code, locale, name, question, reply):
+    import json
+
+    import httpx
+
+    from app.services import ai_assistant, local_speech
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    real_client = httpx.AsyncClient
+    calls = []
+
+    def provider(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        assert payload["contents"][0]["parts"][0]["text"] == question
+        prompt = payload["systemInstruction"]["parts"][0]["text"]
+        assert "farmers in India" in prompt
+        auto = "Detect the language" in prompt
+        expected_instruction = f"{locale} for {name}" if auto else f"Respond in {name}"
+        assert expected_instruction in prompt
+        text = f"{locale}\n{reply}" if auto else reply
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
+
+    monkeypatch.setattr(ai_assistant.httpx, "AsyncClient", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(provider), **kwargs
+    ))
+
+    session_id = f"multilingual-{code}"
+    for language in (locale, "auto"):
+        result = client.post("/api/ai/chat", json={
+            "message": question, "language": language, "session_id": session_id,
+        })
+        assert result.status_code == 200, result.text
+        assert result.json()["reply"] == reply
+        assert result.json()["language"] == code
+        assert result.json()["speech_code"] == locale
+        assert result.json()["provider"] == "Google Gemini"
+    assert len(calls) == 2
+    history = client.get("/api/ai/history", params={"session_id": session_id}).json()
+    assert [(turn["language"], turn["content"]) for turn in history] == [
+        (code, question), (code, reply), (code, question), (code, reply),
+    ]
+
+    def transcribe(audio, language):
+        assert audio == b"sample audio"
+        assert language == code
+        return question
+
+    monkeypatch.setattr(local_speech, "available", lambda: True)
+    monkeypatch.setattr(local_speech, "transcribe", transcribe)
+    result = client.post(
+        "/api/ai/transcribe", data={"language": locale},
+        files={"audio": ("test.webm", b"sample audio", "audio/webm")},
+    )
+    assert result.json() == {"transcript": question}
+
+
+def test_unsupported_language_and_auto_detection_are_reported(monkeypatch):
+    from app.services import ai_assistant
+
+    async def unsupported(**kwargs):
+        return ai_assistant._provider_reply("UNSUPPORTED", kwargs["language"], "Test provider")
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(ai_assistant, "_call_configured_llm", unsupported)
+    for language in ("auto", "fr-FR"):
+        result = client.post("/api/ai/chat", json={
+            "language": language, "message": "Comment irriguer le blé?", "session_id": "unsupported",
+        })
+        assert result.status_code == 422
+        assert "supported" in result.json()["detail"]
+    assert client.get("/api/ai/history", params={"session_id": "unsupported"}).json() == []
+    assert ai_assistant._provider_reply("en-IN", "auto", "Test provider") is None
+    assert ai_assistant._provider_reply("English response.", "kn", "Test provider") is None
+

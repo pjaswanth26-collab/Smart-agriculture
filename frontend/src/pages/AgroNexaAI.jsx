@@ -10,17 +10,9 @@ import {
 } from 'lucide-react'
 import { chatWithAgroNexa, fetchAIChatHistory, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
+import { LANGUAGES, getAssistantLanguage, readLanguagePreference, saveLanguagePreference } from '../utils/assistantLanguage'
 import { createVoiceConversation } from '../utils/voiceConversation'
 import { getSavedUserLocation } from '../utils/location'
-
-const LANGUAGES = [
-  { code: 'en', label: 'English', speech: 'en-IN' },
-  { code: 'kn', label: 'ಕನ್ನಡ (Kannada)', speech: 'kn-IN' },
-  { code: 'te', label: 'తెలుగు (Telugu)', speech: 'te-IN' },
-  { code: 'hi', label: 'हिन्दी (Hindi)', speech: 'hi-IN' },
-  { code: 'ta', label: 'தமிழ் (Tamil)', speech: 'ta-IN' },
-  { code: 'mr', label: 'मराठी (Marathi)', speech: 'mr-IN' },
-]
 
 const SAMPLE_PROMPTS = [
   'Will it rain tomorrow?',
@@ -33,7 +25,10 @@ const SAMPLE_PROMPTS = [
 export default function AgroNexaAI() {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
-  const [language, setLanguage] = useState('en')
+  const [preference, setPreference] = useState(readLanguagePreference)
+  const { language, microphoneLanguage } = preference
+  const microphone = getAssistantLanguage(microphoneLanguage)
+  const [providerNotice, setProviderNotice] = useState('')
   const [voiceState, setVoiceState] = useState('idle')
   const [continuous, setContinuous] = useState(false)
   const [wakeWordMode, setWakeWordMode] = useState(false)
@@ -48,13 +43,14 @@ export default function AgroNexaAI() {
   const [speechMode, setSpeechMode] = useState(null)
   const controller = useRef(null)
   const askRef = useRef(null)
+  const microphoneLanguageRef = useRef(microphoneLanguage)
   const requestActive = useRef(null)
   const chatEndRef = useRef(null)
 
   const SpeechRecognition =
     typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null
   const browserSpeechSupported = Boolean(SpeechRecognition)
-  const recordingSupported = Boolean(window.navigator.mediaDevices?.getUserMedia
+  const recordingSupported = Boolean(window.navigator?.mediaDevices?.getUserMedia
     && window.MediaRecorder?.isTypeSupported?.('audio/webm;codecs=opus'))
   const localSpeechSupported = localSpeechReady && recordingSupported
   const useLocalSpeech = localSpeechSupported && speechMode !== 'browser'
@@ -84,7 +80,7 @@ export default function AgroNexaAI() {
       state: setVoiceState,
       transcript: setTranscript,
       error: setVoiceError,
-      ask: (question, isActive) => askRef.current(question, false, isActive),
+      ask: (question, isActive) => askRef.current(question, false, isActive, microphoneLanguageRef.current),
       describeError: getErrorMessage,
       transcribe: transcribeVoiceQuestion,
       browserSpeechFailed: () => setSpeechMode('local'),
@@ -95,22 +91,19 @@ export default function AgroNexaAI() {
     }
   }, [])
 
-  async function ask(text, confirmReminder, isActive = () => true) {
+  async function ask(text, confirmReminder, isActive = () => true, requestLanguage = language) {
     if (requestActive.current) throw new Error('A question is already processing.')
     const request = new AbortController()
     requestActive.current = request
     setError('')
-    if (!confirmReminder) {
-      setMessages(previous => [...previous, { role: 'user', content: text, language }])
-      setInput('')
-    }
+    setProviderNotice('')
 
     try {
       const location = getSavedUserLocation()
       const result = await chatWithAgroNexa({
         message: text,
         session_id: 'default',
-        language,
+        language: getAssistantLanguage(requestLanguage)?.speech || requestLanguage,
         city: location?.city || undefined,
         lat: location?.lat ?? undefined,
         lon: location?.lon ?? undefined,
@@ -119,6 +112,10 @@ export default function AgroNexaAI() {
       }, request.signal)
       if (isActive() && !request.signal.aborted) {
         setMessages(previous => [...previous, {
+          role: 'user',
+          content: text,
+          language: requestLanguage === 'auto' ? result.language : requestLanguage,
+        }, {
           role: 'assistant',
           content: result.reply,
           language: result.language,
@@ -127,9 +124,10 @@ export default function AgroNexaAI() {
           knowledge_sources: result.knowledge_sources,
           provider: result.provider,
         }])
+        setProviderNotice(result.notice || '')
         setPendingReminder(result.requires_reminder_confirmation && !confirmReminder ? text : '')
       }
-      return result
+      return isActive() && !request.signal.aborted ? result : null
     } finally {
       if (requestActive.current === request) requestActive.current = null
     }
@@ -145,6 +143,8 @@ export default function AgroNexaAI() {
     setVoiceState('processing')
     try {
       const result = await ask(text, confirmReminder)
+      if (!result) return
+      setInput(draft => draft.trim() === text ? '' : draft)
       if (autoSpeak && speechOutputSupported) controller.current.play(result.reply, result.speech_code, speechRate)
       else setVoiceState('idle')
     } catch (err) {
@@ -154,13 +154,21 @@ export default function AgroNexaAI() {
     }
   }
 
+  function changeLanguage(value) {
+    stopVoice()
+    const next = { language: value, microphoneLanguage: value === 'auto' ? microphoneLanguage : value }
+    setPreference(next)
+    saveLanguagePreference(next)
+  }
+
   function startListening() {
     if (requestActive.current) return
     setVoiceError('')
     setError('')
+    microphoneLanguageRef.current = microphoneLanguage
     controller.current.start({
       local: useLocalSpeech,
-      language: LANGUAGES.find(item => item.code === language).speech,
+      language: microphone.speech,
       continuous,
       autoSpeak,
       requirePhrase: wakeWordMode,
@@ -199,11 +207,12 @@ export default function AgroNexaAI() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={language}
-            onChange={(e) => { stopVoice(); setLanguage(e.target.value) }}
-            disabled={busy}
+            onChange={event => changeLanguage(event.target.value)}
+            disabled={processing}
             aria-label="Assistant language"
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
+            <option value="auto">Detect typed language automatically</option>
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.label}
@@ -228,7 +237,7 @@ export default function AgroNexaAI() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
           {error}
         </div>
       )}
@@ -263,6 +272,9 @@ export default function AgroNexaAI() {
           <p className="text-sm font-semibold">Live transcript</p>
           <p className="mt-1 break-words text-sm text-stone-600 dark:text-zinc-300">{transcript || 'Your spoken question will appear here.'}</p>
         </div>
+        {language === 'auto' && (
+          <p className="text-sm">The AI detects the language of typed questions. Microphone language is {microphone.label}. Select a language to change it.</p>
+        )}
         <div className="flex flex-wrap gap-4 text-sm">
           {localSpeechSupported && browserSpeechSupported && (
             <label className="flex items-center gap-2">Microphone mode
@@ -328,13 +340,13 @@ export default function AgroNexaAI() {
                       : 'border border-slate-200 bg-white text-slate-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
                   }`}
                 >
-                  <p>{m.content}</p>
+                  <p lang={getAssistantLanguage(m.language)?.speech} className="whitespace-pre-wrap break-words">{m.content}</p>
                   {m.role === 'assistant' && (
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-zinc-300">
                       {m.provider && <span>{m.provider === 'Grounded Local Tool Engine' ? 'Local fallback · English' : m.provider}</span>}
                       {speechOutputSupported && (
                         <button type="button" disabled={busy} className="underline underline-offset-4"
-                          onClick={() => speaking ? stopVoice() : controller.current.play(m.content, m.speech_code || LANGUAGES.find(item => item.code === m.language)?.speech || 'en-IN', speechRate)}>
+                          onClick={() => speaking ? stopVoice() : controller.current.play(m.content, m.speech_code || getAssistantLanguage(m.language)?.speech || 'en-IN', speechRate)}>
                           {speaking ? 'Stop audio' : 'Read aloud'}
                         </button>
                       )}
@@ -367,6 +379,8 @@ export default function AgroNexaAI() {
           <div ref={chatEndRef} />
         </div>
 
+        {providerNotice && <p role="status" className="mt-3 text-sm text-amber-800 dark:text-amber-300">{providerNotice}</p>}
+
         {pendingReminder && (
           <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
             <span>Confirm saving reminder: &ldquo;{pendingReminder}&rdquo;</span>
@@ -385,13 +399,15 @@ export default function AgroNexaAI() {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            sendMessage(input)
+            if (!e.nativeEvent.isComposing) sendMessage(input)
           }}
           className="mt-4 flex gap-2"
         >
           <input
             type="text"
             value={input}
+            maxLength={1500}
+            lang={getAssistantLanguage(language)?.speech}
             onChange={(e) => setInput(e.target.value)}
             aria-label="Agricultural question"
             placeholder="Type your agricultural question..."
@@ -412,3 +428,4 @@ export default function AgroNexaAI() {
     </div>
   )
 }
+

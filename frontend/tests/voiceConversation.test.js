@@ -145,3 +145,48 @@ test('local recording releases the microphone before transcription and chat', as
   assert.equal(f.spoken[0].text, 'Check the soil moisture.')
   f.spoken[0].onend()
 })
+
+
+const multilingualTurns = [
+  ["en-IN", "How do I care for tomato plants?", "Check the soil before watering."],
+  ["kn-IN", "ಟೊಮೇಟೊ ಗಿಡಕ್ಕೆ ನೀರು ಯಾವಾಗ ಕೊಡಬೇಕು?", "ಮಣ್ಣಿನ ತೇವವನ್ನು ಮೊದಲು ನೋಡಿ."],
+  ["te-IN", "టమాటా మొక్కలకు నీరు ఎప్పుడు పెట్టాలి?", "ముందుగా నేల తేమను చూడండి."],
+  ["hi-IN", "टमाटर की सिंचाई कब करूँ?", "पहले मिट्टी की नमी देखें।"],
+  ["ta-IN", "தக்காளிக்கு எப்போது தண்ணீர் விட வேண்டும்?", "முதலில் மண்ணின் ஈரத்தைப் பாருங்கள்."],
+  ["mr-IN", "टोमॅटोला पाणी कधी द्यावे?", "आधी मातीतील ओलावा तपासा."],
+]
+
+for (const [locale, question, reply] of multilingualTurns) {
+  test(`passes ${locale} to browser recognition and uses its matching voice`, async () => {
+    const f = fixture()
+    const matchingVoice = { lang: locale }
+    f.browser.speechSynthesis.getVoices = () => [{ lang: 'fr-FR' }, matchingVoice]
+    f.callbacks.ask = async transcript => {
+      assert.equal(transcript, question)
+      return { reply, speech_code: locale }
+    }
+    const voice = createVoiceConversation(f.browser, f.callbacks)
+    voice.start({ ...options, language: locale })
+    const mic = f.engines[0]
+    assert.equal(mic.lang, locale)
+    mic.onresult(result(question, true))
+    await mic.onend()
+    assert.equal(f.spoken[0].text, reply)
+    assert.equal(f.spoken[0].voice, matchingVoice)
+    assert.equal(f.spoken[0].lang, locale)
+    f.spoken[0].onend()
+  })
+}
+
+test('an empty or broken voice engine leaves the text reply available', () => {
+  const f = fixture()
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  f.browser.speechSynthesis.getVoices = () => []
+  voice.play('Read this answer in chat.', 'en-IN', 1)
+  assert.match(f.errors.at(-1), /Read the answer in chat/)
+  f.browser.speechSynthesis.getVoices = () => { throw new Error('Voice engine unavailable') }
+  voice.play('Read this answer in chat.', 'hi-IN', 1)
+  assert.match(f.errors.at(-1), /answer is available in chat/)
+  assert.deepEqual(f.spoken, [])
+})
+

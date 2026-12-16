@@ -66,8 +66,8 @@ Configure these in `backend/.env`, then restart the API:
 
 | Variable | Used for | If left blank |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Gemini chat and optional plant-photo vision | Local tool-based response or local photo screening |
-| `OPENAI_API_KEY` | Optional OpenAI chat provider | Other configured provider or local response |
+| `GEMINI_API_KEY` | Gemini chat and optional plant-photo vision | Another configured chat provider, limited English local guidance, or local photo screening |
+| `OPENAI_API_KEY` | Optional OpenAI chat provider | Another configured chat provider or limited English local guidance |
 | `OLLAMA_BASE_URL` | Optional Ollama server, such as `http://localhost:11434` | Skipped |
 | `DATA_GOV_API_KEY` | Live AGMARKNET mandi prices | No price records are shown; official portal links remain available |
 | `WEATHER_API_KEY` | Not required by the current Open-Meteo weather service | Open-Meteo is used without a key |
@@ -84,11 +84,15 @@ Report sections distinguish visible symptoms from possible diseases, pests, and 
 
 ### Voice Assistant
 
-Open **AI Assistant** after signing in. Choose a language and select **Start listening**. The browser may ask for microphone permission. Say “How can I prevent pests on my crops?” and watch the transcript. The assistant sends the recognized text to the existing authenticated chat API, displays the reply and reads it using a matching browser or system voice. **Interrupt and ask** stops playback and starts a new question. **Listen again after each spoken reply** starts a new listening turn only after playback finishes. You can stop from the voice panel or continue by typing.
+Open **AI Assistant** after signing in. Choose Kannada (kn-IN), Telugu (te-IN), Hindi (hi-IN), Tamil (ta-IN), Marathi (mr-IN), or English (en-IN). Type a question in your script or select **Start listening** and allow microphone access. You can switch languages during the conversation. The assistant saves the preference for your account in this browser and stores successful chat turns on the server.
 
-Supported input and output languages depend on the browser’s speech services and installed voices. Try English first, then select Kannada, Telugu, Hindi, or Tamil if supported. The built-in fallback replies in English and is labeled in chat. AgroNexa stores chat text by account and does not receive raw microphone recordings. The browser may send audio to its own speech service. Use HTTPS or localhost for microphone access.
+**Detect typed language automatically** asks the configured chat model to identify the language of the latest typed message and respond in that language. The microphone uses the last explicitly selected language. Use a Gemini, OpenAI, or Ollama model that can answer in the chosen language. If credentials are missing or the provider cannot answer, the assistant explains the issue and keeps the typed question in the composer. English can still return labeled guidance from the local tools.
 
-Run `npm test` from `frontend/` for mocked speech API checks. To verify real audio on a device, use a browser with speech recognition, allow the microphone, say the example question, and confirm that the transcript appears and the answer is audible. Repeat with the same device’s supported languages and test denying microphone permission. Automated tests do not verify real audio, device compatibility, or live AI credentials.
+The microphone uses the browser’s speech service or the server’s local Whisper model. Browser recognition availability depends on the browser and locale. The assistant displays every reply as text and can speak it when a matching browser or system voice is available. If a matching voice cannot play, use the text reply. Use HTTPS or localhost for microphone access. [Browser voice availability](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/getVoices).
+
+**Interrupt and ask** stops playback and starts a new question. **Listen again after each spoken reply** starts a new listening turn after successful playback. You can stop the voice session or continue by typing. Browser speech recognition may send audio to the browser’s speech provider. In that mode, AgroNexa receives only the transcript.
+
+The backend and frontend tests cover all six language codes, provider response handling, conversation history, and speech routing with test doubles. To verify live behavior on a deployment, type and speak a question in each language with the configured chat provider and available browser voices. Try automatic text detection and deny microphone permission to confirm that text chat still works.
 
 If the browser speech service cannot listen, enable local Whisper transcription. In PowerShell from `backend/`:
 
@@ -134,3 +138,4 @@ backend/    FastAPI app, SQLAlchemy models, services, and API checks
 frontend/   React/Vite website and offline shell
 README.md   Setup and usage guide
 ```
+

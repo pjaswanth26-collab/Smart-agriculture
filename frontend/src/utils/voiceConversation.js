@@ -37,7 +37,7 @@ export function createVoiceConversation(browser, callbacks) {
     }
     if (playback) {
       playback = null
-      synthesis.cancel()
+      try { synthesis.cancel() } catch { /* The audio engine may already be unavailable. */ }
     }
     callbacks.state('idle')
   }
@@ -54,17 +54,21 @@ export function createVoiceConversation(browser, callbacks) {
       fail('Spoken replies are unavailable in this browser. The answer is available in chat.')
       return
     }
-    const lang = language.toLowerCase()
-    const voices = synthesis.getVoices()
-    const voice = voices.find(item => item.lang.toLowerCase() === lang)
-      || voices.find(item => item.lang.toLowerCase().split('-')[0] === lang.split('-')[0])
-    if (!voice && (voices.length || lang.split('-')[0] !== 'en')) {
-      fail('A voice for this reply language is unavailable. Read the answer in chat or install a matching system voice.')
-      return
+    let utterance
+    try {
+      const lang = language.toLowerCase()
+      const voices = synthesis.getVoices()
+      const voice = voices.find(item => item.lang.toLowerCase() === lang)
+        || voices.find(item => item.lang.toLowerCase().split('-')[0] === lang.split('-')[0])
+      if (!voice) {
+        return fail('A voice for this reply language is unavailable. Read the answer in chat or install a matching system voice.')
+      }
+      utterance = new browser.SpeechSynthesisUtterance(reply)
+      utterance.voice = voice
+      utterance.lang = voice.lang
+    } catch {
+      return fail('The speech engine could not load a voice. The answer is available in chat.')
     }
-    const utterance = new browser.SpeechSynthesisUtterance(reply)
-    if (voice) utterance.voice = voice
-    utterance.lang = language
     utterance.rate = rate
     playback = utterance
     callbacks.state('speaking')
@@ -146,7 +150,7 @@ export function createVoiceConversation(browser, callbacks) {
       callbacks.state('processing')
       try {
         const reply = await callbacks.ask(question, () => session === active)
-        if (active !== session) return
+        if (active !== session || !reply) return
         if (options.autoSpeak) speak(reply.reply, reply.speech_code, options.rate, () => listen(options))
         else {
           continuous = false
@@ -178,3 +182,4 @@ export function createVoiceConversation(browser, callbacks) {
     },
   }
 }
+
