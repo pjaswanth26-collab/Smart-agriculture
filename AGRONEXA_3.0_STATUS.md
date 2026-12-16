@@ -14,6 +14,8 @@ This is an implementation status report, not a production-readiness claim. It re
 - FastAPI routers for authentication, farm/crop records, weather, AI chat, plant doctor, and agronomy support.
 - SQLite SQLAlchemy models, live Open-Meteo access with a timestamped database cache, optional LLM/market credentials, and a local TF-IDF knowledge corpus.
 - The feature pages are now connected to the authenticated app router, the theme provider is mounted, API requests carry the stored bearer token, and the weather response schema reflects live or cached results.
+- Plant Doctor now uses its full report workflow in the UI, accepts up to five images with crop/symptom context, validates the analysis mode, reports when cloud vision is used or falls back, and sends correct MIME types for PNG/WEBP images.
+- Private APIs require bearer authentication and scope personal records to the signed-in user. Farm ownership is checked when attaching crops, soil reports, plant reports, irrigation records, activities, and transactions. Older SQLite databases receive additive `user_id` columns where needed. Legacy unowned records stay unassigned and are not exposed to accounts; assign them only through an explicit, verified migration.
 
 ## Important gaps found
 
@@ -34,4 +36,4 @@ This is an implementation status report, not a production-readiness claim. It re
 
 ## Next focused feature
 
-Continue with Plant Doctor reliability: clarify heuristic versus model-based results in the UI and make the provider/fallback behavior testable. Treat all disease output as preliminary guidance pending field validation.
+Improve market and government-scheme data freshness and make source/configuration status visible. Keep missing live data explicit rather than filling it with invented values.

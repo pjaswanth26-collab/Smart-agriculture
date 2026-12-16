@@ -255,6 +255,11 @@ async def _try_gemini_vision_analysis(
     import base64
 
     b64 = base64.b64encode(image_bytes).decode("utf-8")
+    mime_type = (
+        "image/png" if image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        else "image/webp" if image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP"
+        else "image/jpeg"
+    )
     prompt = (
         "You are an agricultural plant pathologist assisting Indian farmers. "
         f"Analyze this {plant_part} photo (farmer crop hint: '{crop_hint or 'unspecified'}', "
@@ -272,7 +277,7 @@ async def _try_gemini_vision_analysis(
             {
                 "parts": [
                     {"text": prompt},
-                    {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+                    {"inline_data": {"mime_type": mime_type, "data": b64}},
                 ]
             }
         ],
@@ -299,6 +304,9 @@ async def analyze_plant_submission(
     ai_execution_mode: str = "hybrid",
 ) -> Dict[str, Any]:
     """Run full multimodal Plant Doctor pipeline and build A-Z report."""
+    ai_execution_mode = (ai_execution_mode or "hybrid").strip().lower()
+    if ai_execution_mode not in {"hybrid", "local"}:
+        raise ValueError("Analysis mode must be 'hybrid' or 'local'.")
     validations = [validate_image_quality_and_plant(b) for _, b in files_bytes]
 
     # Reject if primary or any image fails validation
@@ -379,6 +387,20 @@ async def analyze_plant_submission(
             else "Model prediction based on uploaded photograph; confirm with local agronomist if symptoms persist."
         )
 
+    gemini_configured = bool(os.getenv("GEMINI_API_KEY"))
+    analysis_mode = {
+        "requested": ai_execution_mode,
+        "vision_provider": "Gemini" if vision_result else None,
+        "vision_status": "used" if vision_result else "not_requested" if ai_execution_mode == "local" else "unavailable",
+        "fallback_reason": (
+            None if vision_result else "Local analysis was selected." if ai_execution_mode == "local"
+            else "GEMINI_API_KEY is not configured." if not gemini_configured
+            else "The vision provider did not return a usable result; local screening was used."
+        ),
+        "local_model": disease_detector.status,
+        "diagnostic_limit": "Preliminary visual screening only; not a laboratory diagnosis.",
+    }
+
     # Color + text status mapping (never rely on colour alone)
     if "No Obvious" in health_status or disease_name == "Healthy":
         status_color = "green"
@@ -401,6 +423,7 @@ async def analyze_plant_submission(
         "image_hash": primary_val["sha256"],
         "images_analyzed": len(files_bytes),
         "model_used": model_used,
+        "analysis_mode": analysis_mode,
         "simple_farmer_mode": {
             "what_is_wrong": f"{disease_name} signs detected on {plant_part}." if disease_name != "Healthy" else "Your plant appears mostly green and healthy.",
             "is_it_serious": local_pred["severity"],
