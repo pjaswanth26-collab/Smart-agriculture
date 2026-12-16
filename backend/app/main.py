@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import check_db_connection, init_db
 from app.ml.crop_predictor import crop_predictor
 from app.ml.disease_detector import disease_detector
-from app.routers import auth, crops, farms, ml_services, weather
+from app.routers import agronomy_extra, ai_assistant, auth, crops, farms, ml_services, plant_doctor, weather
 from app.schemas import HealthResponse, MANDATORY_DISCLAIMER
 
 load_dotenv()
@@ -25,9 +25,9 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="AgroNexa (SmartAgri) API",
-    description="Smart Agriculture Management & Decision-Support Platform REST API",
-    version="1.0.0",
+    title="AgroNexa 3.0 API",
+    description="Next-Generation Multimodal AI Agricultural Intelligence Platform REST API",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -50,22 +50,27 @@ app.include_router(crops.router)
 app.include_router(ml_services.router)
 app.include_router(weather.router)
 app.include_router(auth.router)
+app.include_router(ai_assistant.router)
+app.include_router(plant_doctor.router)
+app.include_router(agronomy_extra.router)
 
 @app.get("/", tags=["System"])
 def read_root() -> dict:
     """Root welcome message and API summary."""
     return {
-        "name": "AgroNexa (SmartAgri) API",
-        "version": "1.0.0",
+        "name": "AgroNexa 3.0 API",
+        "version": "3.0.0",
         "status": "running",
         "docs_url": "/docs",
         "health_url": "/api/health",
         "modules": [
             "Farm & Crop Management",
-            "Crop Recommendation (ML)",
-            "Fertilizer & Soil Nutrient Guidance",
-            "Plant Leaf Disease Screening (MobileNetV2 / Fallback)",
-            "Weather & Irrigation Support",
+            "AgroNexa AI Voice & Chat Assistant",
+            "Multimodal AI Plant Doctor",
+            "Live Weather & Smart Irrigation",
+            "Crop Recommendation & Soil Intelligence",
+            "AGMARKNET Market Prices & Government Schemes",
+            "Reports, Notifications & Settings",
         ],
         "disclaimer": MANDATORY_DISCLAIMER,
     }
@@ -75,7 +80,7 @@ def read_root() -> dict:
 def health_check() -> HealthResponse:
     """Check database connectivity and ML model readiness."""
     db_ok = check_db_connection()
-    weather_mode = "live (OpenWeatherMap configured)" if os.getenv("WEATHER_API_KEY", "").strip() else "mock fallback"
+    weather_mode = "Open-Meteo live with timestamped cache fallback (no simulated data)"
     return HealthResponse(
         status="healthy" if db_ok else "degraded",
         database_connected=db_ok,

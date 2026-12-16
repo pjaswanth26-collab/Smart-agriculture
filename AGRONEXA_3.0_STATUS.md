@@ -1,0 +1,37 @@
+# AgroNexa 3.0 implementation status
+
+This is an implementation status report, not a production-readiness claim. It records the repository audit and the checks run for the current foundation pass.
+
+## Current branch and data safety
+
+- Work is on the existing `agronexa-3.0` development branch, not `main`.
+- The repository already had substantial uncommitted 3.0 work when this pass began. Existing farm records are stored in the local SQLite database; implementation changes use additive SQLite column migrations.
+- `backend/.env` and local database files are ignored by Git. Do not commit live credentials, personal data, or photographs.
+
+## What is present
+
+- React/Vite pages for dashboard, farms, crops, crop and soil guidance, live weather, voice/text assistant, plant doctor, irrigation, market, schemes, reports, notifications, and settings.
+- FastAPI routers for authentication, farm/crop records, weather, AI chat, plant doctor, and agronomy support.
+- SQLite SQLAlchemy models, live Open-Meteo access with a timestamped database cache, optional LLM/market credentials, and a local TF-IDF knowledge corpus.
+- The feature pages are now connected to the authenticated app router, the theme provider is mounted, API requests carry the stored bearer token, and the weather response schema reflects live or cached results.
+
+## Important gaps found
+
+- **Authorization is incomplete:** login and `/api/auth/me` exist, but farm, crop, plant report, notification, history, and other user-data endpoints are not consistently protected or scoped by owner. The UI gate alone does not protect the API. Do not deploy this as a multi-user service until tenant checks are implemented and tested.
+- **Plant analysis is not a validated diagnostic model:** local screening is heuristic. Gemini vision is optional and requires a user-configured API key. There are no benchmarked field-photo model metrics or confidence calibration. The older `/api/detect-disease` endpoint still exists alongside Plant Doctor.
+- **AI voice support depends on the browser:** text chat works through configured providers or a local tool-based fallback. Browser speech recognition and speech synthesis support varies by browser and language; there is no wake-word service or independent speech provider.
+- **RAG is a small local TF-IDF corpus:** it is not an automated document-ingestion pipeline or a maintained vector database. Source dates and claims need routine verification before being described as current official guidance.
+- **Market prices need configuration:** live AGMARKNET access requires `DATA_GOV_API_KEY`; the app correctly returns no invented prices when it is not configured.
+- **Weather is live or cached, never simulated:** it needs network access for fresh readings. If no fresh provider response or cached reading exists, the API returns an unavailable error. The weather test now stubs the provider boundary so tests do not depend on internet access.
+- No Alembic migration workflow, PostgreSQL driver/configuration verification, CI pipeline, container deployment, or full accessibility/mobile/security test coverage was found in the audited files.
+
+## Checks for this pass
+
+- Frontend production build: passed with Vite.
+- Backend tests: 5 passed. One Starlette/httpx deprecation warning remains.
+- Python compilation: passed for backend app and tests.
+- `git diff --check`: passed; Git printed only line-ending normalization notices.
+
+## Next focused feature
+
+Implement API authentication and user-level record ownership. Protect private endpoints, scope reads/updates/deletes to the authenticated user, decide how legacy unowned farm records are safely handled, and add cross-user isolation tests before starting another major feature.

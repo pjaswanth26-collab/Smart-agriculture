@@ -145,7 +145,7 @@ def test_ml_recommend_crop_and_fertilizer():
     assert "Preliminary decision-support guidance only" in fert_data["disclaimer"]
 
 
-def test_disease_detection_and_weather_and_history():
+def test_disease_detection_and_weather_and_history(monkeypatch):
     # Create synthetic green leaf image in memory
     img = Image.new("RGB", (256, 256), color=(34, 150, 48))
     buf = io.BytesIO()
@@ -177,11 +177,39 @@ def test_disease_detection_and_weather_and_history():
     )
     assert bad_upload.status_code == 400
 
-    # Weather + irrigation
+    # Weather + irrigation. Stub the provider boundary so this test is
+    # deterministic and does not depend on internet access or real weather.
+    async def fake_live_weather(**kwargs):
+        return {
+            "location": "Pune, Maharashtra",
+            "country": "IN",
+            "provider": "Open-Meteo",
+            "source": "live",
+            "is_stale": False,
+            "last_updated": "2026-01-01T00:00:00+00:00",
+            "temperature_c": 27.0,
+            "feels_like_c": 28.0,
+            "humidity_pct": 60.0,
+            "wind_kmh": 10.0,
+            "condition": "Partly Cloudy",
+            "rainfall_mm_24h": 1.0,
+            "forecast_3day": [
+                {"day": f"Day {i}", "condition": "Clear", "temp_min_c": 20.0, "temp_max_c": 30.0,
+                 "humidity_pct": 60.0, "rain_mm": 0.0}
+                for i in range(1, 4)
+            ],
+            "forecast_7day": [],
+            "hourly_forecast": [],
+            "agricultural_advisories": [],
+            "irrigation_advice": "Check soil moisture before watering.",
+            "irrigation_action": "Monitor Soil Moisture",
+        }
+
+    monkeypatch.setattr("app.routers.weather.get_live_or_cached_weather", fake_live_weather)
     weather_res = client.get("/api/weather", params={"city": "Pune", "save_history": "true"})
     assert weather_res.status_code == 200
     w_data = weather_res.json()
-    assert w_data["source"] == "mock"
+    assert w_data["source"] == "live"
     assert len(w_data["forecast_3day"]) == 3
     assert "Preliminary decision-support guidance only" in w_data["disclaimer"]
 

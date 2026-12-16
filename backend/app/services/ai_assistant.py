@@ -1,0 +1,337 @@
+"""AgroNexa AI Multilingual Voice & Chat Assistant with Structured Tool Calling.
+
+Supports configurable LLM providers (Gemini, OpenAI, Ollama) plus a grounded
+local tool-calling fallback so core farm, weather, report, and RAG guidance
+always works without inventing data.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, List, Optional
+
+import httpx
+from sqlalchemy.orm import Session
+
+from app.models import Crop, Farm, Notification, PlantReport, SoilReport
+from app.services.market_schemes import fetch_agmarknet_prices, list_verified_schemes
+from app.services.rag_engine import rag_engine, sanitize_query
+from app.services.weather_service import get_live_or_cached_weather
+
+SUPPORTED_LANGUAGES: Dict[str, Dict[str, str]] = {
+    "en": {"name": "English", "speech_code": "en-IN"},
+    "kn": {"name": "Kannada", "speech_code": "kn-IN"},
+    "te": {"name": "Telugu", "speech_code": "te-IN"},
+    "hi": {"name": "Hindi", "speech_code": "hi-IN"},
+    "ta": {"name": "Tamil", "speech_code": "ta-IN"},
+    "mr": {"name": "Marathi", "speech_code": "mr-IN"},
+}
+
+
+async def _gather_app_context(
+    db: Session,
+    message: str,
+    city: Optional[str],
+    lat: Optional[float],
+    lon: Optional[float],
+    user_id: Optional[int],
+    confirm_reminder: bool,
+) -> Dict[str, Any]:
+    """Execute structured backend tools relevant to the farmer's message."""
+    lower = message.lower()
+    tools_used: List[str] = []
+    context: Dict[str, Any] = {}
+
+    # 1. Weather tool
+    if any(k in lower for k in ["weather", "rain", "forecast", "temperature", "wind", "irrigat", "water", "ಮಳೆ", "వర్షం", "बारिश", "மழை", "पाऊस"]):
+        try:
+            weather = await get_live_or_cached_weather(db=db, city=city or "Pune", lat=lat, lon=lon)
+            context["weather"] = {
+                "location": weather["location"],
+                "source": weather["source"],
+                "temperature_c": weather["temperature_c"],
+                "humidity_pct": weather["humidity_pct"],
+                "condition": weather["condition"],
+                "rain_24h_mm": weather["rainfall_mm_24h"],
+                "irrigation_action": weather["irrigation_action"],
+                "irrigation_advice": weather["irrigation_advice"],
+                "tomorrow": weather["forecast_3day"][0] if weather.get("forecast_3day") else None,
+            }
+            tools_used.append("get_live_weather")
+        except Exception as exc:
+            context["weather_error"] = str(exc)
+
+    # 2. Farms & Crops tool
+    if any(k in lower for k in ["farm", "crop", "acre", "soil", "my field", "plot"]):
+        farm_q = db.query(Farm)
+        if user_id is not None:
+            farm_q = farm_q.filter((Farm.user_id == user_id) | (Farm.user_id.is_(None)))
+        farms = farm_q.limit(5).all()
+        crops = db.query(Crop).limit(10).all()
+        context["farms"] = [
+            {"farm_name": f.farm_name, "location": f.location, "area_acres": f.area_acres, "soil_type": f.soil_type}
+            for f in farms
+        ]
+        context["crops"] = [
+            {"crop_name": c.crop_name, "season": c.season, "status": c.status}
+            for c in crops
+        ]
+        tools_used.append("get_user_farms")
+
+    # 3. Plant Doctor Reports tool
+    if any(k in lower for k in ["plant", "leaf", "disease", "report", "blight", "spot", "mildew", "tomato", "wrong"]):
+        rep_q = db.query(PlantReport).order_by(PlantReport.created_at.desc())
+        latest = rep_q.first()
+        if latest:
+            context["latest_plant_report"] = {
+                "plant_name": latest.plant_name,
+                "health_status": latest.health_status,
+                "disease_name": latest.disease_name,
+                "severity": latest.severity,
+                "confidence": latest.confidence,
+            }
+        tools_used.append("get_recent_plant_reports")
+
+    # 4. Soil Report tool
+    if any(k in lower for k in ["soil", "npk", "fertilizer", "nitrogen", "ph"]):
+        soil = db.query(SoilReport).order_by(SoilReport.created_at.desc()).first()
+        if soil:
+            context["latest_soil_report"] = {
+                "crop_name": soil.crop_name,
+                "N": soil.nitrogen,
+                "P": soil.phosphorus,
+                "K": soil.potassium,
+                "ph": soil.ph,
+                "summary": soil.summary,
+            }
+        tools_used.append("get_soil_summary")
+
+    # 5. Market Prices tool
+    if any(k in lower for k in ["market", "price", "mandi", "rate", "sell"]):
+        market = await fetch_agmarknet_prices(limit=5)
+        context["market"] = {"configured": market["configured"], "message": market["message"], "records": market["records"][:3]}
+        tools_used.append("get_market_info")
+
+    # 6. Government Schemes tool
+    if any(k in lower for k in ["scheme", "subsidy", "kisan", "insurance", "loan", "government"]):
+        schemes = list_verified_schemes()
+        context["schemes"] = [{"name": s["name"], "benefits": s["benefits"], "url": s["official_url"]} for s in schemes[:4]]
+        tools_used.append("get_government_schemes")
+
+    # 7. Reminder creation (requires explicit confirmation)
+    if "remind" in lower or "reminder" in lower:
+        if confirm_reminder:
+            notif = Notification(
+                user_id=user_id,
+                title="AgroNexa AI Farm Reminder",
+                message=sanitize_query(message),
+                category="reminder",
+                severity="info",
+            )
+            db.add(notif)
+            db.commit()
+            context["reminder_created"] = True
+            tools_used.append("create_farm_reminder")
+        else:
+            context["reminder_requires_confirmation"] = True
+
+    # 8. RAG Agricultural Knowledge
+    rag_hits = rag_engine.retrieve(message, top_k=2)
+    if rag_hits:
+        context["rag_knowledge"] = rag_hits
+        tools_used.append("search_agricultural_rag")
+
+    return {"context": context, "tools_used": tools_used}
+
+
+async def _call_configured_llm(
+    message: str,
+    language_name: str,
+    tool_context: Dict[str, Any],
+    ai_execution_mode: str,
+) -> Optional[Dict[str, str]]:
+    """Try Gemini, OpenAI, or Ollama based on configured environment keys."""
+    system_prompt = (
+        f"You are AgroNexa AI, a helpful, concise agricultural companion for farmers. "
+        f"Respond clearly in {language_name}. "
+        "Base your answer strictly on the verified tool data provided below. "
+        "Never invent farm records, weather forecasts, disease diagnoses, pesticide dosages, or market prices. "
+        f"Verified Context JSON: {tool_context}"
+    )
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    ollama_url = os.getenv("OLLAMA_BASE_URL", "").strip()
+
+    if ai_execution_mode != "local" and gemini_key:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    url,
+                    json={
+                        "contents": [{"parts": [{"text": f"{system_prompt}\n\nFarmer question: {message}"}]}],
+                        "generationConfig": {"temperature": 0.3},
+                    },
+                )
+                resp.raise_for_status()
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                return {"reply": text, "provider": "Google Gemini"}
+        except Exception:
+            pass
+
+    if ai_execution_mode != "local" and openai_key:
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {openai_key}"},
+                    json={
+                        "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": message},
+                        ],
+                        "temperature": 0.3,
+                    },
+                )
+                resp.raise_for_status()
+                text = resp.json()["choices"][0]["message"]["content"]
+                return {"reply": text, "provider": "OpenAI"}
+        except Exception:
+            pass
+
+    if ollama_url:
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    f"{ollama_url.rstrip('/')}/api/generate",
+                    json={
+                        "model": os.getenv("OLLAMA_MODEL", "llama3.2"),
+                        "prompt": f"{system_prompt}\n\nFarmer: {message}\nAgroNexa AI:",
+                        "stream": False,
+                    },
+                )
+                resp.raise_for_status()
+                return {"reply": resp.json().get("response", ""), "provider": "Ollama Local"}
+        except Exception:
+            pass
+
+    return None
+
+
+def _build_grounded_fallback_reply(message: str, language: str, ctx: Dict[str, Any]) -> str:
+    """Deterministic, strictly grounded response when no cloud/local LLM is configured."""
+    parts: List[str] = []
+
+    if "weather" in ctx:
+        w = ctx["weather"]
+        tom = w.get("tomorrow")
+        tom_str = (
+            f" Tomorrow's forecast: {tom['condition']}, {tom['temp_min_c']}–{tom['temp_max_c']}°C, rain {tom['rain_mm']} mm."
+            if tom
+            else ""
+        )
+        parts.append(
+            f"Live weather ({w['source']}) for {w['location']}: {w['temperature_c']}°C, {w['humidity_pct']}% humidity, {w['condition']}.{tom_str} "
+            f"Irrigation advice ({w['irrigation_action']}): {w['irrigation_advice']}"
+        )
+    elif "weather_error" in ctx:
+        parts.append(f"Could not fetch live weather right now: {ctx['weather_error']}")
+
+    if "latest_plant_report" in ctx:
+        r = ctx["latest_plant_report"]
+        parts.append(
+            f"Latest Plant Doctor report ({r['plant_name']}): Status is '{r['health_status']}', "
+            f"possible finding: {r['disease_name']} ({r['confidence']}% confidence). "
+            "If you want a fresh check, please upload a clear photograph of the affected leaves in AI Plant Doctor."
+        )
+    elif any(k in message.lower() for k in ["wrong", "plant", "leaf", "disease"]):
+        parts.append(
+            "Please show me a clear photograph of the affected leaves or stem in the AI Plant Doctor page so I can inspect the visible symptoms and suggest next steps."
+        )
+
+    if "farms" in ctx:
+        if ctx["farms"]:
+            farm_names = ", ".join(f"{f['farm_name']} ({f['area_acres']} ac, {f['soil_type']})" for f in ctx["farms"])
+            parts.append(f"Your registered farms: {farm_names}.")
+        else:
+            parts.append("You have no farms registered yet. You can add one under My Farms.")
+
+    if "market" in ctx:
+        parts.append(ctx["market"]["message"])
+
+    if "schemes" in ctx:
+        names = "; ".join(f"{s['name']} ({s['url']})" for s in ctx["schemes"])
+        parts.append(f"Verified agricultural schemes: {names}.")
+
+    if ctx.get("reminder_created"):
+        parts.append("Your reminder has been saved to Notifications.")
+    elif ctx.get("reminder_requires_confirmation"):
+        parts.append("Would you like me to save this as a reminder in your Notifications? Click 'Confirm & Save Reminder' to proceed.")
+
+    if not parts and "rag_knowledge" in ctx:
+        top = ctx["rag_knowledge"][0]
+        parts.append(f"From {top['source']} ({top['title']}): {top['excerpt']}")
+
+    if not parts:
+        parts.append(
+            "I am AgroNexa AI. Ask me about live weather, irrigation, your farm records, recent plant reports, soil health, market prices, or government schemes. "
+            "(Tip: Configure GEMINI_API_KEY, OPENAI_API_KEY, or Ollama in backend/.env for full conversational LLM replies in Kannada, Telugu, Hindi, Tamil, Marathi, and English.)"
+        )
+
+    if language != "en" and not os.getenv("GEMINI_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+        lang_name = SUPPORTED_LANGUAGES.get(language, {}).get("name", language)
+        parts.append(f"[Note: Full {lang_name} translation requires an LLM provider key; voice input/output in {lang_name} is active via browser speech APIs.]")
+
+    return " ".join(parts)
+
+
+async def handle_ai_chat(
+    db: Session,
+    message: str,
+    language: str = "en",
+    city: Optional[str] = None,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+    user_id: Optional[int] = None,
+    confirm_reminder: bool = False,
+    ai_execution_mode: str = "hybrid",
+) -> Dict[str, Any]:
+    """Process a farmer's voice/text message with tool-calling and grounded response."""
+    clean_msg = sanitize_query(message)
+    lang = language if language in SUPPORTED_LANGUAGES else "en"
+    lang_name = SUPPORTED_LANGUAGES[lang]["name"]
+
+    tool_bundle = await _gather_app_context(
+        db=db,
+        message=clean_msg,
+        city=city,
+        lat=lat,
+        lon=lon,
+        user_id=user_id,
+        confirm_reminder=confirm_reminder,
+    )
+
+    llm_res = await _call_configured_llm(
+        message=clean_msg,
+        language_name=lang_name,
+        tool_context=tool_bundle["context"],
+        ai_execution_mode=ai_execution_mode,
+    )
+
+    if llm_res and llm_res.get("reply"):
+        reply = llm_res["reply"]
+        provider = llm_res["provider"]
+    else:
+        reply = _build_grounded_fallback_reply(clean_msg, lang, tool_bundle["context"])
+        provider = "Grounded Local Tool Engine"
+
+    return {
+        "reply": reply,
+        "language": lang,
+        "speech_code": SUPPORTED_LANGUAGES[lang]["speech_code"],
+        "provider": provider,
+        "tools_used": tool_bundle["tools_used"],
+        "requires_reminder_confirmation": bool(tool_bundle["context"].get("reminder_requires_confirmation")),
+    }

@@ -1,14 +1,10 @@
-"""Database configuration and SQLAlchemy session management.
-
-Configured for SQLite by default and cleanly structured to support MySQL
-via DATABASE_URL without code changes.
-"""
+"""Database configuration, session management, and lightweight schema migration."""
 
 import os
 from typing import Generator
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 load_dotenv()
@@ -37,11 +33,48 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _apply_safe_sqlite_migrations() -> None:
+    """Add new nullable columns to existing SQLite tables without losing user data."""
+    if not DATABASE_URL.startswith("sqlite"):
+        return
+
+    expected_columns = {
+        "users": {
+            "role": "VARCHAR(30) NOT NULL DEFAULT 'farmer'",
+            "location": "VARCHAR(150)",
+        },
+        "farms": {
+            "user_id": "INTEGER",
+            "notes": "TEXT",
+        },
+        "crops": {
+            "planting_date": "VARCHAR(30)",
+            "growth_stage": "VARCHAR(60)",
+            "harvest_yield_kg": "FLOAT",
+        },
+        "recommendation_history": {
+            "user_id": "INTEGER",
+        },
+    }
+
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table_name, cols in expected_columns.items():
+            if table_name not in existing_tables:
+                continue
+            current_cols = {c["name"] for c in inspector.get_columns(table_name)}
+            for col_name, col_ddl in cols.items():
+                if col_name not in current_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+
+
 def init_db() -> None:
-    """Create all database tables if they do not exist."""
+    """Create all database tables and apply safe additive migrations."""
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _apply_safe_sqlite_migrations()
 
 
 def check_db_connection() -> bool:

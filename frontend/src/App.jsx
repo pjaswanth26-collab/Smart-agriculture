@@ -22,6 +22,13 @@ import DiseaseScreening from './pages/DiseaseScreening'
 import FarmManagement from './pages/FarmManagement'
 import FertilizerGuidance from './pages/FertilizerGuidance'
 import WeatherIrrigation from './pages/WeatherIrrigation'
+import AgroNexaAI from './pages/AgroNexaAI'
+import GovernmentSchemes from './pages/GovernmentSchemes'
+import MarketIntelligence from './pages/MarketIntelligence'
+import Notifications from './pages/Notifications'
+import ReportsHistory from './pages/ReportsHistory'
+import Settings from './pages/Settings'
+import SmartIrrigation from './pages/SmartIrrigation'
 
 function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -77,6 +84,13 @@ function DashboardLayout() {
               <Route path="/fertilizer-guidance" element={<FertilizerGuidance />} />
               <Route path="/disease-screening" element={<DiseaseScreening />} />
               <Route path="/weather-irrigation" element={<WeatherIrrigation />} />
+              <Route path="/ai-assistant" element={<AgroNexaAI />} />
+              <Route path="/smart-irrigation" element={<SmartIrrigation />} />
+              <Route path="/market-intelligence" element={<MarketIntelligence />} />
+              <Route path="/schemes" element={<GovernmentSchemes />} />
+              <Route path="/reports" element={<ReportsHistory />} />
+              <Route path="/notifications" element={<Notifications />} />
+              <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </div>

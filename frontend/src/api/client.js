@@ -8,6 +8,12 @@ export const apiClient = axios.create({
   timeout: 15000,
 })
 
+apiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
 export const getErrorMessage = (error, fallback = 'Request failed. Please verify the backend server is running.') => {
   if (error?.response?.data?.detail) {
     if (Array.isArray(error.response.data.detail)) {
@@ -103,3 +109,64 @@ export const loginUser = async (userData) => {
 
 export const fetchCurrentUser = async () => (await apiClient.get('/api/auth/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('access_token') } })).data
 export const logoutUser = () => { localStorage.removeItem('access_token'); localStorage.removeItem('user') }
+
+// AgroNexa 3.0 — AI Plant Doctor (Multimodal & A-Z Reports)
+export const analyzePlantDoctor = async (formData) =>
+  (
+    await apiClient.post('/api/plant-doctor/analyze', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 30000,
+    })
+  ).data
+
+export const fetchPlantReports = async (limit = 20) =>
+  (await apiClient.get('/api/plant-doctor/reports', { params: { limit } })).data
+
+export const addPlantFollowup = async (reportId, payload) =>
+  (await apiClient.post(`/api/plant-doctor/reports/${reportId}/followup`, payload)).data
+
+// AgroNexa 3.0 — Voice & Chat AI Assistant
+export const chatWithAgroNexa = async (payload) =>
+  (await apiClient.post('/api/ai/chat', payload, { timeout: 25000 })).data
+
+export const fetchAIChatHistory = async (sessionId = 'default', limit = 30) =>
+  (await apiClient.get('/api/ai/history', { params: { session_id: sessionId, limit } })).data
+
+// AgroNexa 3.0 — Smart Irrigation (FAO-56)
+export const fetchSmartIrrigation = async (payload) =>
+  (await apiClient.post('/api/irrigation/advise', payload)).data
+
+export const fetchIrrigationHistory = async (limit = 15) =>
+  (await apiClient.get('/api/irrigation/history', { params: { limit } })).data
+
+// AgroNexa 3.0 — Advanced Soil Reports
+export const createSoilReport = async (payload) =>
+  (await apiClient.post('/api/soil-reports', payload)).data
+
+export const fetchSoilReports = async (limit = 15) =>
+  (await apiClient.get('/api/soil-reports', { params: { limit } })).data
+
+// AgroNexa 3.0 — Market, Schemes, Knowledge, Notifications & System
+export const fetchMarketPrices = async (params = {}) =>
+  (await apiClient.get('/api/market/prices', { params })).data
+
+export const fetchSchemes = async (params = {}) =>
+  (await apiClient.get('/api/schemes', { params })).data
+
+export const searchKnowledge = async (q, top_k = 3) =>
+  (await apiClient.get('/api/knowledge/search', { params: { q, top_k } })).data
+
+export const fetchNotifications = async () =>
+  (await apiClient.get('/api/notifications')).data
+
+export const createNotification = async (payload) =>
+  (await apiClient.post('/api/notifications', payload)).data
+
+export const markNotificationRead = async (id) =>
+  (await apiClient.patch(`/api/notifications/${id}/read`)).data
+
+export const fetchHardwareProfile = async () =>
+  (await apiClient.get('/api/system/hardware')).data
+
+export const exportSystemData = async () =>
+  (await apiClient.get('/api/system/export')).data

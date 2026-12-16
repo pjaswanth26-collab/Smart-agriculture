@@ -1,117 +1,28 @@
-
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  * {
-    box-sizing: border-box;
-  }
-
   body {
-    background: #092B1E;
-    color: #E8F0E5;
-    font-family: 'DM Sans', sans-serif;
-    margin: 0;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  h1, h2, h3, h4 {
-    font-family: 'Manrope', sans-serif;
-    color: #E8F0E5;
-  }
-
-  button, input, select, textarea {
-    font: inherit;
-  }
-
-  ::selection {
-    background: #286747;
-    color: #ffffff;
+    @apply bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-zinc-950 dark:text-zinc-100;
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 }
 
-@layer components {
-  .premium-card {
-    @apply rounded-2xl;
-    background: #12452F;
-    border: 1px solid #286747;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-    transition: all 0.25s ease;
-    color: #E8F0E5;
-  }
-
-  .premium-card:hover {
-    background: #174F36;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
-  }
-
-  .premium-button {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold;
-    background: #1B6040;
-    color: #E8F0E5;
-    transition: all 0.2s ease;
-  }
-
-  .premium-button:hover {
-    background: #286747;
-    transform: translateY(-1px);
-  }
-}
-
-/* Dark theme overrides */
-.bg-white {
-  background-color: #12452F !important;
-}
-
-.bg-slate-50,
-.bg-gray-50 {
-  background-color: #092B1E !important;
-}
-
-.text-slate-800,
-.text-slate-900,
-.text-gray-900 {
-  color: #E8F0E5 !important;
-}
-
-.text-slate-600,
-.text-slate-500,
-.text-gray-500 {
-  color: #B7CDBA !important;
-}
-
-.border-slate-200,
-.border-gray-200 {
-  border-color: #286747 !important;
-}
-
-input, select, textarea {
-  background-color: #12452F;
-  color: #E8F0E5;
-  border-color: #286747;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: #9BB5A0;
-}
-
+/* Custom range slider accent for agricultural theme */
 input[type='range'] {
-  accent-color: #B7D69A;
+  accent-color: #15803d;
 }
 
-::-webkit-scrollbar {
-  width: 7px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #286747;
-  border-radius: 20px;
-}
-
-::-webkit-scrollbar-track {
-  background: #092B1E;
+/* Print-friendly styles for downloadable/printable Plant & Soil Reports */
+@media print {
+  header,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
 }

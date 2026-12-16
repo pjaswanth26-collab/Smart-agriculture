@@ -212,17 +212,38 @@ class DailyForecastItem(BaseModel):
 
 class WeatherIrrigationResponse(BaseModel):
     location: str
-    country: str
-    source: Literal["live", "mock"]
+    country: str = ""
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    provider: str = "Open-Meteo"
+    source: Literal["live", "cached"]
+    is_stale: bool = False
+    last_updated: Optional[str] = None
     temperature_c: float
     feels_like_c: float
+    temp_min_c: Optional[float] = None
+    temp_max_c: Optional[float] = None
     humidity_pct: float
+    pressure_hpa: Optional[float] = None
     wind_kmh: float
+    wind_direction: Optional[str] = None
+    wind_gusts_kmh: Optional[float] = None
+    cloud_cover_pct: Optional[float] = None
+    uv_index: Optional[float] = None
+    dew_point_c: Optional[float] = None
+    visibility_km: Optional[float] = None
+    sunrise: Optional[str] = None
+    sunset: Optional[str] = None
     condition: str
     rainfall_mm_24h: float
+    rain_probability_pct: Optional[float] = None
+    hourly_forecast: List[Dict[str, Any]] = Field(default_factory=list)
     forecast_3day: List[DailyForecastItem]
+    forecast_7day: List[DailyForecastItem] = Field(default_factory=list)
     irrigation_advice: str
     irrigation_action: Literal["Delay Irrigation", "Schedule Light Irrigation", "Standard Irrigation", "Monitor Soil Moisture"]
+    agricultural_advisories: List[Dict[str, str]] = Field(default_factory=list)
+    cache_notice: Optional[str] = None
     disclaimer: str = MANDATORY_DISCLAIMER
 
 

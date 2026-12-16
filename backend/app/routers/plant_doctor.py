@@ -1,0 +1,157 @@
+"""Advanced Multimodal AI Plant Doctor endpoints (A-Z reports & recovery tracking)."""
+
+from __future__ import annotations
+
+import json
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import PlantFollowUp, PlantReport, RecommendationHistory
+from app.schemas import MANDATORY_DISCLAIMER
+from app.services.plant_doctor import analyze_plant_submission
+
+router = APIRouter(prefix="/api/plant-doctor", tags=["AI Plant Doctor"])
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+class FollowUpCreate(BaseModel):
+    treatment_applied: Optional[str] = Field(default=None, max_length=200)
+    observed_change: str = Field(..., min_length=3, max_length=1500)
+
+
+@router.post("/analyze")
+async def analyze_plant(
+    files: List[UploadFile] = File(...),
+    plant_part: str = Form(default="leaf"),
+    crop_hint: str = Form(default=""),
+    symptoms_text: str = Form(default=""),
+    environment_notes: str = Form(default=""),
+    ai_execution_mode: str = Form(default="hybrid"),
+    farm_id: Optional[int] = Form(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Validate plant photos (reject non-plant/blurry/corrupt) and generate A-Z report."""
+    if not files:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please upload at least one plant photograph.")
+
+    files_bytes = []
+    for f in files[:5]:
+        raw = await f.read()
+        if len(raw) > MAX_IMAGE_BYTES:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{f.filename} exceeds 10 MB limit.")
+        files_bytes.append((f.filename or "upload.jpg", raw))
+
+    result = await analyze_plant_submission(
+        files_bytes=files_bytes,
+        plant_part=plant_part,
+        crop_hint=crop_hint,
+        symptoms_text=symptoms_text,
+        environment_notes=environment_notes,
+        ai_execution_mode=ai_execution_mode,
+    )
+
+    if not result.get("accepted"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.get("message"))
+
+    ident = result["sections"]["A_identification"]
+    health = result["sections"]["B_health_assessment"]
+
+    report_row = PlantReport(
+        farm_id=farm_id,
+        plant_name=ident["common_name"],
+        scientific_name=ident["scientific_name"],
+        plant_part=plant_part,
+        health_status=health["status"],
+        status_color=health["status_color"],
+        disease_name=health["possible_disease"],
+        severity=health["estimated_severity"],
+        confidence=float(ident["confidence"]),
+        image_hash=result["image_hash"],
+        report_json=json.dumps(result),
+    )
+    db.add(report_row)
+    db.add(
+        RecommendationHistory(
+            module_type="disease",
+            input_summary=json.dumps({"plant_part": plant_part, "crop": crop_hint, "images": len(files_bytes)}),
+            prediction_output=f"{health['possible_disease']} ({health['status']})",
+            confidence_or_notes=f"{ident['confidence']}% ({result['model_used']})",
+        )
+    )
+    db.commit()
+    db.refresh(report_row)
+
+    result["report_id"] = report_row.id
+    result["created_at"] = report_row.created_at
+    result["disclaimer"] = MANDATORY_DISCLAIMER
+    return result
+
+
+@router.get("/reports")
+def list_plant_reports(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> List[dict]:
+    """Retrieve stored Plant Doctor reports and follow-ups."""
+    rows = db.query(PlantReport).order_by(PlantReport.created_at.desc(), PlantReport.id.desc()).limit(limit).all()
+    items = []
+    for r in rows:
+        followups = [
+            {
+                "id": fu.id,
+                "treatment_applied": fu.treatment_applied,
+                "observed_change": fu.observed_change,
+                "created_at": fu.created_at,
+            }
+            for fu in r.followups
+        ]
+        items.append(
+            {
+                "id": r.id,
+                "plant_name": r.plant_name,
+                "scientific_name": r.scientific_name,
+                "plant_part": r.plant_part,
+                "health_status": r.health_status,
+                "status_color": r.status_color,
+                "disease_name": r.disease_name,
+                "severity": r.severity,
+                "confidence": r.confidence,
+                "created_at": r.created_at,
+                "followups": followups,
+                "report": json.loads(r.report_json),
+            }
+        )
+    return items
+
+
+@router.post("/reports/{report_id}/followup", status_code=status.HTTP_201_CREATED)
+def add_plant_followup(
+    report_id: int,
+    payload: FollowUpCreate,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Log recovery monitoring observation or treatment activity for an existing report."""
+    report = db.query(PlantReport).filter(PlantReport.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Plant report {report_id} not found")
+
+    followup = PlantFollowUp(
+        report_id=report_id,
+        treatment_applied=payload.treatment_applied,
+        observed_change=payload.observed_change,
+    )
+    db.add(followup)
+    db.commit()
+    db.refresh(followup)
+    return {
+        "id": followup.id,
+        "report_id": report_id,
+        "treatment_applied": followup.treatment_applied,
+        "observed_change": followup.observed_change,
+        "created_at": followup.created_at,
+    }

@@ -49,7 +49,7 @@ export default function WeatherIrrigation() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Weather & Irrigation Support</h1>
         <p className="text-sm text-slate-500">
-          Inspect live or fallback local weather, 3-day rainfall outlook, and actionable watering advice.
+          View live weather or a timestamped cached reading, plus rainfall outlook and watering advice.
         </p>
       </div>
 

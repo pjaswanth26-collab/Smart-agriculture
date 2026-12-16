@@ -1,31 +1,58 @@
-
 import React from 'react'
 import { NavLink } from 'react-router-dom'
 import {
+  Bell,
+  Bot,
   CloudRain,
+  Droplets,
+  FileText,
   FlaskConical,
+  Landmark,
   LayoutDashboard,
   MapPin,
   ScanSearch,
+  Settings,
   Sprout,
+  Store,
   Wheat,
   X,
-  Leaf,
-  Sparkles,
-  Activity,
-  Settings,
-  BarChart3,
-  Bell,
 } from 'lucide-react'
 
-const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/farms', label: 'Farm Management', icon: MapPin },
-  { to: '/crops', label: 'Crop Management', icon: Wheat },
-  { to: '/recommend-crop', label: 'Crop Recommendation', icon: Sprout },
-  { to: '/fertilizer-guidance', label: 'Fertilizer Guidance', icon: FlaskConical },
-  { to: '/disease-screening', label: 'Disease Screening', icon: ScanSearch },
-  { to: '/weather-irrigation', label: 'Weather & Irrigation', icon: CloudRain },
+const NAV_SECTIONS = [
+  {
+    title: 'Core & AI',
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/ai-assistant', label: 'AgroNexa AI', icon: Bot },
+      { to: '/disease-screening', label: 'AI Plant Doctor', icon: ScanSearch },
+    ],
+  },
+  {
+    title: 'Weather & Agronomy',
+    items: [
+      { to: '/weather-irrigation', label: 'Live Weather', icon: CloudRain },
+      { to: '/smart-irrigation', label: 'Smart Irrigation', icon: Droplets },
+      { to: '/recommend-crop', label: 'Crop Recommendation', icon: Sprout },
+      { to: '/fertilizer-guidance', label: 'Soil & Fertilizer', icon: FlaskConical },
+    ],
+  },
+  {
+    title: 'Farm & Market',
+    items: [
+      { to: '/farms', label: 'My Farms', icon: MapPin },
+      { to: '/crops', label: 'Crop Records', icon: Wheat },
+      { to: '/market-intelligence', label: 'Market Intelligence', icon: Store },
+      { to: '/schemes', label: 'Government Schemes', icon: Landmark },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { to: '/reports', label: 'Reports & History', icon: FileText },
+      { to: '/notifications', label: 'Notifications', icon: Bell },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ]
 
 export default function Sidebar({ open, onClose }) {
@@ -33,117 +60,67 @@ export default function Sidebar({ open, onClose }) {
     <>
       {open && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-emerald-100/10 bg-[#0A2B20] text-emerald-50 transition-transform duration-300 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white text-slate-800 transition-transform duration-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 lg:static lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Mobile heading */}
-        <div className="flex h-[76px] items-center justify-between border-b border-emerald-100/10 px-5 lg:hidden">
+        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 dark:border-zinc-800 lg:hidden">
           <div className="flex items-center gap-2">
-            <Sprout size={20} className="text-[#B7D88B]" />
-            <span className="font-extrabold text-[#E4EEDC]">
-              AgroNexa Menu
-            </span>
+            <Sprout size={20} className="text-emerald-700 dark:text-emerald-400" />
+            <span className="font-bold">AgroNexa 3.0</span>
           </div>
-
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-2 text-emerald-100/70 transition hover:bg-emerald-100/10"
+            className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
             aria-label="Close navigation"
           >
             <X size={20} />
           </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-7">
-          <p className="mb-4 px-3 text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-100/35">
-            Main Menu
-          </p>
-
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/dashboard'}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `group relative flex items-center gap-3 rounded-xl px-3.5 py-3 text-[13px] font-semibold transition-all duration-200 ${
-                  isActive
-                    ? 'border border-emerald-200/10 bg-[#174C36] text-[#D9EAC7] shadow-md shadow-black/10'
-                    : 'text-emerald-100/60 hover:bg-[#103B2B] hover:text-[#E4EEDC]'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Icon
-                    size={18}
-                    className={`shrink-0 transition-transform group-hover:scale-110 ${
-                      isActive ? 'text-[#B7D88B]' : 'text-emerald-100/45'
-                    }`}
-                  />
-
-                  <span>{label}</span>
-
-                  {isActive && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#B7D88B]" />
-                  )}
-                </>
-              )}
-            </NavLink>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title}>
+              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                {section.title}
+              </p>
+              <div className="space-y-0.5">
+                {section.items.map(({ to, label, icon: Icon }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={to === '/dashboard'}
+                    onClick={onClose}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors ${
+                        isActive
+                          ? 'bg-emerald-700 text-white shadow-sm dark:bg-emerald-600'
+                          : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
+                      }`
+                    }
+                  >
+                    <Icon size={17} className="shrink-0" />
+                    <span>{label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
-
-          <div className="mb-4 mt-8 px-3 text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-100/35">
-            Insights
-          </div>
-
-          <div className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-[13px] font-medium text-emerald-100/35">
-            <BarChart3 size={18} />
-            <span>Analytics</span>
-            <span className="ml-auto text-[9px]">Coming soon</span>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-[13px] font-medium text-emerald-100/35">
-            <Bell size={18} />
-            <span>Alerts</span>
-            <span className="ml-auto text-[9px]">Coming soon</span>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-[13px] font-medium text-emerald-100/35">
-            <Settings size={18} />
-            <span>Settings</span>
-            <span className="ml-auto text-[9px]">Coming soon</span>
-          </div>
         </nav>
 
-        {/* Smart farming card */}
-        <div className="m-4 rounded-2xl border border-emerald-200/10 bg-gradient-to-br from-[#174C36] to-[#103323] p-4">
-          <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-100/10 bg-emerald-100/10 text-[#B7D88B]">
-            <Sparkles size={18} />
-          </div>
-
-          <p className="text-sm font-bold text-[#E4EEDC]">
-            Smart Farming Insights
+        <div className="m-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <p className="font-bold">AgroNexa 3.0 AI</p>
+          <p className="mt-1 text-[11px] leading-relaxed opacity-85">
+            Intelligent Farming. Healthier Crops. Better Tomorrow.
           </p>
-
-          <p className="mt-2 text-[11px] leading-5 text-emerald-100/55">
-            Make informed agricultural decisions with crop insights,
-            soil guidance and weather information.
-          </p>
-
-          <div className="mt-4 flex items-center gap-2 border-t border-emerald-100/10 pt-3 text-[10px] font-semibold text-[#B7D88B]">
-            <Leaf size={13} />
-            Growing a smarter future
-          </div>
         </div>
       </aside>
     </>
