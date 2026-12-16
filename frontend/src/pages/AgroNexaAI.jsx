@@ -46,7 +46,7 @@ export default function AgroNexaAI() {
   const [voiceError, setVoiceError] = useState('')
   const controller = useRef(null)
   const askRef = useRef(null)
-  const requestActive = useRef(false)
+  const requestActive = useRef(null)
   const chatEndRef = useRef(null)
 
   const SpeechRecognition =
