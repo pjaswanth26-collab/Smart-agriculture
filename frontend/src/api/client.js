@@ -8,6 +8,47 @@ export const apiClient = axios.create({
   timeout: 15000,
 })
 
+const OFFLINE_CACHE_PREFIX = 'agronexa:offline:'
+
+const currentCacheOwner = () => {
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null')
+    return user?.id ? `user-${user.id}` : null
+  } catch {
+    return null
+  }
+}
+
+const notifyCache = (name, detail) => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail }))
+}
+
+async function cachedRead(path, params = {}, { isPrivate = true } = {}) {
+  const owner = isPrivate ? currentCacheOwner() : 'public'
+  const cacheKey = owner
+    ? `${OFFLINE_CACHE_PREFIX}${owner}:${path}:${JSON.stringify(params)}`
+    : null
+  try {
+    const { data } = await apiClient.get(path, { params })
+    if (cacheKey) {
+      try { localStorage.setItem(cacheKey, JSON.stringify({ data, saved_at: new Date().toISOString() })) } catch { /* Cache is optional when storage is full or disabled. */ }
+    }
+    notifyCache('agronexa:fresh-data', { endpoint: path })
+    return data
+  } catch (error) {
+    if (error?.response && error.response.status < 500) throw error
+    if (!cacheKey) throw error
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null')
+      if (cached) {
+        notifyCache('agronexa:stale-data', { endpoint: path, savedAt: cached.saved_at })
+        return cached.data
+      }
+    } catch { /* Ignore malformed cached values and return the network error. */ }
+    throw error
+  }
+}
+
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
@@ -33,7 +74,7 @@ export const fetchHealth = async () =>
 
 // Farms
 export const fetchFarms = async (search = '') =>
-  (await apiClient.get('/api/farms', { params: search ? { search } : {} })).data
+  cachedRead('/api/farms', search ? { search } : {})
 
 export const createFarm = async (payload) =>
   (await apiClient.post('/api/farms', payload)).data
@@ -43,7 +84,7 @@ export const deleteFarm = async (farmId) =>
 
 // Crops
 export const fetchCrops = async (params = {}) =>
-  (await apiClient.get('/api/crops', { params })).data
+  cachedRead('/api/crops', params)
 
 export const createCrop = async (payload) =>
   (await apiClient.post('/api/crops', payload)).data
@@ -80,12 +121,12 @@ export const fetchWeather = async ({ city, lat, lon, save_history = false } = {}
     params.lon = lon
   }
 
-  return (await apiClient.get('/api/weather', { params })).data
+  return save_history ? (await apiClient.get('/api/weather', { params })).data : cachedRead('/api/weather', params, { isPrivate: false })
 }
 
 // History
 export const fetchHistory = async (params = {}) =>
-  (await apiClient.get('/api/history', { params })).data
+  cachedRead('/api/history', params)
 
 // Authentication - Register
 export const registerUser = async (userData) => {
@@ -108,7 +149,11 @@ export const loginUser = async (userData) => {
 }
 
 export const fetchCurrentUser = async () => (await apiClient.get('/api/auth/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('access_token') } })).data
-export const logoutUser = () => { localStorage.removeItem('access_token'); localStorage.removeItem('user') }
+export const logoutUser = () => {
+  localStorage.removeItem('access_token')
+  localStorage.removeItem('user')
+  Object.keys(localStorage).filter(key => key.startsWith(OFFLINE_CACHE_PREFIX)).forEach(key => localStorage.removeItem(key))
+}
 
 // AgroNexa 3.0 — AI Plant Doctor (Multimodal & A-Z Reports)
 export const analyzePlantDoctor = async (formData) =>
@@ -120,7 +165,7 @@ export const analyzePlantDoctor = async (formData) =>
   ).data
 
 export const fetchPlantReports = async (limit = 20) =>
-  (await apiClient.get('/api/plant-doctor/reports', { params: { limit } })).data
+  cachedRead('/api/plant-doctor/reports', { limit })
 
 export const addPlantFollowup = async (reportId, payload) =>
   (await apiClient.post(`/api/plant-doctor/reports/${reportId}/followup`, payload)).data
@@ -130,34 +175,34 @@ export const chatWithAgroNexa = async (payload) =>
   (await apiClient.post('/api/ai/chat', payload, { timeout: 25000 })).data
 
 export const fetchAIChatHistory = async (sessionId = 'default', limit = 30) =>
-  (await apiClient.get('/api/ai/history', { params: { session_id: sessionId, limit } })).data
+  cachedRead('/api/ai/history', { session_id: sessionId, limit })
 
 // AgroNexa 3.0 — Smart Irrigation (FAO-56)
 export const fetchSmartIrrigation = async (payload) =>
   (await apiClient.post('/api/irrigation/advise', payload)).data
 
 export const fetchIrrigationHistory = async (limit = 15) =>
-  (await apiClient.get('/api/irrigation/history', { params: { limit } })).data
+  cachedRead('/api/irrigation/history', { limit })
 
 // AgroNexa 3.0 — Advanced Soil Reports
 export const createSoilReport = async (payload) =>
   (await apiClient.post('/api/soil-reports', payload)).data
 
 export const fetchSoilReports = async (limit = 15) =>
-  (await apiClient.get('/api/soil-reports', { params: { limit } })).data
+  cachedRead('/api/soil-reports', { limit })
 
 // AgroNexa 3.0 — Market, Schemes, Knowledge, Notifications & System
 export const fetchMarketPrices = async (params = {}) =>
-  (await apiClient.get('/api/market/prices', { params })).data
+  cachedRead('/api/market/prices', params, { isPrivate: false })
 
 export const fetchSchemes = async (params = {}) =>
-  (await apiClient.get('/api/schemes', { params })).data
+  cachedRead('/api/schemes', params, { isPrivate: false })
 
 export const searchKnowledge = async (q, top_k = 3) =>
-  (await apiClient.get('/api/knowledge/search', { params: { q, top_k } })).data
+  cachedRead('/api/knowledge/search', { q, top_k }, { isPrivate: false })
 
 export const fetchNotifications = async () =>
-  (await apiClient.get('/api/notifications')).data
+  cachedRead('/api/notifications')
 
 export const createNotification = async (payload) =>
   (await apiClient.post('/api/notifications', payload)).data
@@ -166,7 +211,7 @@ export const markNotificationRead = async (id) =>
   (await apiClient.patch(`/api/notifications/${id}/read`)).data
 
 export const fetchHardwareProfile = async () =>
-  (await apiClient.get('/api/system/hardware')).data
+  cachedRead('/api/system/hardware', {}, { isPrivate: false })
 
 export const exportSystemData = async () =>
   (await apiClient.get('/api/system/export')).data

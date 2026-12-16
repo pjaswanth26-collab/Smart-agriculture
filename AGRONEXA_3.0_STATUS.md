@@ -18,6 +18,7 @@ This is an implementation status report, not a production-readiness claim. It re
 - Market results identify whether the live provider is configured, live, or unavailable and show the check time. Provider errors do not echo raw exception details. Scheme entries are labeled as a maintained reference with a review-through date, not a live eligibility check.
 - AI assistant shows voice input/output capability separately, keeps text chat usable without browser speech APIs, handles speech output failures without leaving the UI in a busy state, and clarifies that the command phrase is not a background wake-word service.
 - When local agricultural references match, AI replies return dated source metadata and persist it with account-scoped chat history. Plant Doctor displays its matched references. The knowledge-search API reports the corpus size and latest source date and identifies the corpus as a small local reference library, not a live official database.
+- Low-bandwidth support now caches the production app shell/static assets and selected read-only API responses. Private response caches are keyed by account and cleared on logout; cached fallback responses show a global timestamped notice. Writes are not queued offline.
 - Private APIs require bearer authentication and scope personal records to the signed-in user. Farm ownership is checked when attaching crops, soil reports, plant reports, irrigation records, activities, and transactions. Older SQLite databases receive additive `user_id` columns where needed. Legacy unowned records stay unassigned and are not exposed to accounts; assign them only through an explicit, verified migration.
 
 ## Important gaps found
@@ -39,4 +40,4 @@ This is an implementation status report, not a production-readiness claim. It re
 
 ## Next focused feature
 
-Improve low-bandwidth resilience: make core read-only screens and saved information usable during brief network outages, while keeping writes explicit and safely synchronized only after the user can confirm them.
+Complete the operational-readiness pass: review environment configuration, deployment instructions, CI/test coverage, and remaining API/security edge cases before calling the project ready to demonstrate or deploy.

@@ -33,6 +33,18 @@ import SmartIrrigation from './pages/SmartIrrigation'
 function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [health, setHealth] = useState(null)
+  const [staleData, setStaleData] = useState(null)
+
+  useEffect(() => {
+    const onStale = (event) => setStaleData(event.detail || {})
+    const onFresh = () => setStaleData(null)
+    window.addEventListener('agronexa:stale-data', onStale)
+    window.addEventListener('agronexa:fresh-data', onFresh)
+    return () => {
+      window.removeEventListener('agronexa:stale-data', onStale)
+      window.removeEventListener('agronexa:fresh-data', onFresh)
+    }
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -67,6 +79,12 @@ function DashboardLayout() {
         health={health}
         onLogout={() => { logoutUser(); window.location.replace('/login') }}
       />
+
+      {staleData && (
+        <div role="status" className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
+          Connection unavailable for {staleData.endpoint}; showing saved data from {staleData.savedAt ? new Date(staleData.savedAt).toLocaleString() : 'an earlier session'}.
+        </div>
+      )}
 
       <div className="flex flex-1">
         <Sidebar
