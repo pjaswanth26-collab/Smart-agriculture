@@ -7,6 +7,7 @@ import os
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from app.database import check_db_connection, init_db
 from app.ml.crop_predictor import crop_predictor
@@ -16,10 +17,26 @@ from app.schemas import HealthResponse, MANDATORY_DISCLAIMER
 
 load_dotenv()
 
+PRODUCTION = os.getenv("APP_ENV", "development").strip().lower() == "production"
+
+def validate_production_configuration() -> None:
+    if not PRODUCTION:
+        return
+    secret = os.getenv("SECRET_KEY", "")
+    if len(secret) < 32 or secret.lower() in {"change-me", "changeme"}:
+        raise RuntimeError("Production requires a strong SECRET_KEY (32+ characters)")
+    origins = [v.strip() for v in os.getenv("CORS_ORIGINS", "").split(",") if v.strip()]
+    if not origins or any(not v.startswith("https://") or "*" in v for v in origins):
+        raise RuntimeError("Production requires explicit HTTPS CORS_ORIGINS")
+    hosts = [v.strip() for v in os.getenv("ALLOWED_HOSTS", "").split(",") if v.strip()]
+    if not hosts or "*" in hosts:
+        raise RuntimeError("Production requires explicit ALLOWED_HOSTS")
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Initialize database tables on startup."""
+    validate_production_configuration()
     init_db()
     yield
 
@@ -29,6 +46,9 @@ app = FastAPI(
     description="Next-Generation Multimodal AI Agricultural Intelligence Platform REST API",
     version="3.0.0",
     lifespan=lifespan,
+    docs_url=None if PRODUCTION else "/docs",
+    redoc_url=None if PRODUCTION else "/redoc",
+    openapi_url=None if PRODUCTION else "/openapi.json",
 )
 
 raw_origins = os.getenv(
@@ -36,6 +56,20 @@ raw_origins = os.getenv(
     "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000",
 )
 allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+
+if PRODUCTION:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()])
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["X-Frame-Options"] = "DENY"
+    if PRODUCTION:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 app.add_middleware(
     CORSMiddleware,
@@ -61,7 +95,7 @@ def read_root() -> dict:
         "name": "AgroNexa 3.0 API",
         "version": "3.0.0",
         "status": "running",
-        "docs_url": "/docs",
+        "docs_url": None if PRODUCTION else "/docs",
         "health_url": "/api/health",
         "modules": [
             "Farm & Crop Management",
