@@ -87,7 +87,9 @@ export default function MarketIntelligence() {
                 {data.source}
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Units: {data.units} · {data.message}
+                {data.status === 'live' ? 'Live provider response' : data.status === 'not_configured' ? 'Live provider not configured' : 'Provider temporarily unavailable'}
+                {data.fetched_at ? ` · Checked ${new Date(data.fetched_at).toLocaleString()}` : ''}
+                {' · '}{data.units} · {data.message}
               </p>
             </div>
             <div className="flex gap-2">

@@ -228,6 +228,9 @@ def get_government_schemes(
     schemes = list_verified_schemes(category=category, search=search)
     return {
         "schemes": schemes,
+        "source_status": "curated_reference",
+        "reviewed_through": max((s["last_verified"] for s in schemes), default=None),
+        "source_note": "Scheme details are a locally maintained reference list, not a live government eligibility check.",
         "eligibility_notice": (
             "These listings indicate potentially eligible schemes based on general criteria. "
             "Confirm final eligibility and deadlines on the official government portal before applying."

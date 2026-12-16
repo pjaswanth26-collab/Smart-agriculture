@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -95,9 +96,12 @@ async def fetch_agmarknet_prices(
     Never fabricates market prices when the API key is missing or unavailable.
     """
     api_key = os.getenv("DATA_GOV_API_KEY", "").strip()
+    fetched_at = datetime.now(timezone.utc).isoformat()
     if not api_key:
         return {
             "configured": False,
+            "status": "not_configured",
+            "fetched_at": fetched_at,
             "source": "AGMARKNET (data.gov.in)",
             "units": "INR per Quintal (100 kg)",
             "records": [],
@@ -145,6 +149,8 @@ async def fetch_agmarknet_prices(
         ]
         return {
             "configured": True,
+            "status": "live",
+            "fetched_at": fetched_at,
             "source": "AGMARKNET (data.gov.in)",
             "units": "INR per Quintal (100 kg)",
             "records": records,
@@ -154,13 +160,15 @@ async def fetch_agmarknet_prices(
                 {"name": "e-NAM Live Prices", "url": "https://enam.gov.in/web/dashboard/trade-data"},
             ],
         }
-    except Exception as exc:
+    except Exception:
         return {
             "configured": True,
+            "status": "unavailable",
+            "fetched_at": fetched_at,
             "source": "AGMARKNET (data.gov.in)",
             "units": "INR per Quintal (100 kg)",
             "records": [],
-            "message": f"Unable to reach AGMARKNET API right now ({exc}). Please check the official portals below.",
+            "message": "Unable to reach AGMARKNET right now. Please check the official portals below; no prices are shown as current.",
             "official_portals": [
                 {"name": "AGMARKNET Portal", "url": "https://agmarknet.gov.in/"},
                 {"name": "e-NAM Live Prices", "url": "https://enam.gov.in/web/dashboard/trade-data"},

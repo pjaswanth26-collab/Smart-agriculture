@@ -7,6 +7,8 @@ export default function GovernmentSchemes() {
   const [category, setCategory] = useState('')
   const [schemes, setSchemes] = useState([])
   const [notice, setNotice] = useState('')
+  const [sourceNote, setSourceNote] = useState('')
+  const [reviewedThrough, setReviewedThrough] = useState(null)
   const [error, setError] = useState('')
 
   const loadSchemes = async (params = {}) => {
@@ -15,6 +17,8 @@ export default function GovernmentSchemes() {
       const res = await fetchSchemes(params)
       setSchemes(res.schemes || [])
       setNotice(res.eligibility_notice || '')
+      setSourceNote(res.source_note || '')
+      setReviewedThrough(res.reviewed_through || null)
     } catch (err) {
       setError(getErrorMessage(err))
     }
@@ -42,13 +46,15 @@ export default function GovernmentSchemes() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Government Schemes & Farmer Assistance</h1>
         <p className="text-sm text-slate-500 dark:text-zinc-400">
-          Verified Indian agricultural support schemes with official application links.
+          Reference listings for Indian agricultural support schemes with links to official portals.
         </p>
       </div>
 
-      {notice && (
+      {(notice || sourceNote) && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
-          {notice}
+          <p>{sourceNote}</p>
+          {reviewedThrough && <p className="mt-1">Reference content reviewed through: {reviewedThrough}.</p>}
+          {notice && <p className="mt-1">{notice}</p>}
         </div>
       )}
 
@@ -107,7 +113,7 @@ export default function GovernmentSchemes() {
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-zinc-800">
-              <span className="text-slate-500 dark:text-zinc-400">Verified: {s.last_verified}</span>
+              <span className="text-slate-500 dark:text-zinc-400">Reference reviewed: {s.last_verified}</span>
               <a
                 href={s.official_url}
                 target="_blank"
