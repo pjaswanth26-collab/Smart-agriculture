@@ -16,6 +16,7 @@ This is an implementation status report, not a production-readiness claim. It re
 - The feature pages are now connected to the authenticated app router, the theme provider is mounted, API requests carry the stored bearer token, and the weather response schema reflects live or cached results.
 - Plant Doctor now uses its full report workflow in the UI, accepts up to five images with crop/symptom context, validates the analysis mode, reports when cloud vision is used or falls back, and sends correct MIME types for PNG/WEBP images.
 - Market results identify whether the live provider is configured, live, or unavailable and show the check time. Provider errors do not echo raw exception details. Scheme entries are labeled as a maintained reference with a review-through date, not a live eligibility check.
+- AI assistant shows voice input/output capability separately, keeps text chat usable without browser speech APIs, handles speech output failures without leaving the UI in a busy state, and clarifies that the command phrase is not a background wake-word service.
 - Private APIs require bearer authentication and scope personal records to the signed-in user. Farm ownership is checked when attaching crops, soil reports, plant reports, irrigation records, activities, and transactions. Older SQLite databases receive additive `user_id` columns where needed. Legacy unowned records stay unassigned and are not exposed to accounts; assign them only through an explicit, verified migration.
 
 ## Important gaps found
@@ -37,4 +38,4 @@ This is an implementation status report, not a production-readiness claim. It re
 
 ## Next focused feature
 
-Improve AI assistant voice and language support, with clear browser capability and fallback states. Keep text chat fully usable when speech recognition is unavailable.
+Improve the local agricultural knowledge retrieval experience by exposing source metadata and making answer grounding/fallback behavior visible. Avoid presenting static local references as a live official database.

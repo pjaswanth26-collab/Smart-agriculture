@@ -5,7 +5,6 @@ import {
   Mic,
   MicOff,
   Send,
-  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react'
@@ -48,6 +47,7 @@ export default function AgroNexaAI() {
   const SpeechRecognition =
     typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null
   const speechSupported = Boolean(SpeechRecognition)
+  const speechOutputSupported = typeof window !== 'undefined' && Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined'
 
   useEffect(() => {
     fetchAIChatHistory('default', 30)
@@ -59,6 +59,11 @@ export default function AgroNexaAI() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, voiceState])
 
+  useEffect(() => () => {
+    recognitionRef.current?.stop()
+    window.speechSynthesis?.cancel()
+  }, [])
+
   const stopSpeaking = () => {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel()
@@ -67,11 +72,16 @@ export default function AgroNexaAI() {
   }
 
   const speakText = (text, speechCode) => {
-    if (!autoSpeak || typeof window === 'undefined' || !window.speechSynthesis) return
+    if (!autoSpeak || !speechOutputSupported) {
+      setVoiceState('idle')
+      return
+    }
     window.speechSynthesis.cancel()
     const utter = new SpeechSynthesisUtterance(text)
     utter.lang = speechCode
     utter.rate = speechRate
+    const matchingVoice = window.speechSynthesis.getVoices().find((voice) => voice.lang.toLowerCase() === speechCode.toLowerCase())
+    if (matchingVoice) utter.voice = matchingVoice
     utter.onstart = () => setVoiceState('speaking')
     utter.onend = () => {
       setVoiceState('idle')
@@ -125,10 +135,11 @@ export default function AgroNexaAI() {
         setPendingReminder('')
       }
 
-      if (autoSpeak) {
+      if (autoSpeak && speechOutputSupported) {
         speakText(res.reply, res.speech_code)
       } else {
         setVoiceState('idle')
+        if (continuous && speechSupported) window.setTimeout(startListening, 250)
       }
     } catch (err) {
       setError(getErrorMessage(err))
@@ -175,7 +186,12 @@ export default function AgroNexaAI() {
     }
 
     recognitionRef.current = recognition
-    recognition.start()
+    try {
+      recognition.start()
+    } catch {
+      setVoiceState('idle')
+      setError('Could not start the microphone. Try again and check browser microphone permissions.')
+    }
   }
 
   const stopListening = () => {
@@ -191,6 +207,11 @@ export default function AgroNexaAI() {
           <p className="text-sm text-slate-500 dark:text-zinc-400">
             Speak or chat in English, Kannada, Telugu, Hindi, Tamil, or Marathi with live farm & weather tools.
           </p>
+          {(!speechSupported || !speechOutputSupported) && (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+              {!speechSupported && 'Voice input is unavailable. '}{!speechOutputSupported && 'Spoken replies are unavailable. '}Text chat remains available.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -210,6 +231,7 @@ export default function AgroNexaAI() {
           <button
             type="button"
             onClick={() => setAutoSpeak((v) => !v)}
+            disabled={!speechOutputSupported}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
               autoSpeak
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
@@ -290,8 +312,9 @@ export default function AgroNexaAI() {
                 type="checkbox"
                 checked={continuous}
                 onChange={(e) => setContinuous(e.target.checked)}
+                disabled={!speechSupported}
               />
-              Continuous
+              Continue listening after replies
             </label>
 
             <label className="flex items-center gap-1.5 text-slate-600 dark:text-zinc-300">
@@ -299,8 +322,9 @@ export default function AgroNexaAI() {
                 type="checkbox"
                 checked={wakeWordMode}
                 onChange={(e) => setWakeWordMode(e.target.checked)}
+                disabled={!speechSupported}
               />
-              &ldquo;Hey AgroNexa&rdquo; Wake Word
+              Require &ldquo;Hey AgroNexa&rdquo; in command
             </label>
 
             <label className="flex items-center gap-2 text-slate-600 dark:text-zinc-300">
@@ -326,6 +350,7 @@ export default function AgroNexaAI() {
               </button>
             )}
           </div>
+          {wakeWordMode && <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">The microphone listens only after you tap it; this is not background wake-word listening.</p>}
         </div>
       </div>
 
