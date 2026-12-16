@@ -51,7 +51,7 @@ export default function AgroNexaAI() {
 
   useEffect(() => {
     fetchAIChatHistory('default', 30)
-      .then((rows) => setMessages(Array.isArray(rows) ? rows : []))
+      .then((rows) => setMessages(Array.isArray(rows) ? rows.map(row => ({ ...row, knowledge_sources: row.knowledge_sources || [] })) : []))
       .catch(() => {})
   }, [])
 
@@ -125,6 +125,7 @@ export default function AgroNexaAI() {
           content: res.reply,
           language: res.language,
           tools_used: res.tools_used,
+          knowledge_sources: res.knowledge_sources,
           provider: res.provider,
         },
       ])
@@ -207,6 +208,7 @@ export default function AgroNexaAI() {
           <p className="text-sm text-slate-500 dark:text-zinc-400">
             Speak or chat in English, Kannada, Telugu, Hindi, Tamil, or Marathi with live farm & weather tools.
           </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Agricultural knowledge answers may include dated references from AgroNexa’s local library; it is not a live official database.</p>
           {(!speechSupported || !speechOutputSupported) && (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
               {!speechSupported && 'Voice input is unavailable. '}{!speechOutputSupported && 'Spoken replies are unavailable. '}Text chat remains available.
@@ -396,6 +398,14 @@ export default function AgroNexaAI() {
                           {t}
                         </span>
                       ))}
+                    </div>
+                  )}
+                  {m.knowledge_sources?.length > 0 && (
+                    <div className="mt-2 border-t border-slate-100 pt-2 dark:border-zinc-700">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Knowledge references</p>
+                      <ul className="mt-1 space-y-1 text-[11px] text-slate-600 dark:text-zinc-300">
+                        {m.knowledge_sources.map((source) => <li key={source.doc_id}>{source.title} · {source.source} · {source.source_date}</li>)}
+                      </ul>
                     </div>
                   )}
                 </div>

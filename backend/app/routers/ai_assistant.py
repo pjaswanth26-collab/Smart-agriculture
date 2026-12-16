@@ -71,6 +71,7 @@ async def chat_with_agronexa(
             language=result["language"],
             content=result["reply"],
             tools_used=json.dumps(result["tools_used"]),
+            source_refs=json.dumps(result["knowledge_sources"]),
         )
     )
     db.commit()
@@ -99,6 +100,7 @@ def get_chat_history(
             "language": r.language,
             "content": r.content,
             "tools_used": json.loads(r.tools_used) if r.tools_used else [],
+            "knowledge_sources": json.loads(r.source_refs) if r.source_refs else [],
             "created_at": r.created_at,
         }
         for r in rows

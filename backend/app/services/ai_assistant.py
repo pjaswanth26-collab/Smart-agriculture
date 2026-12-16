@@ -333,5 +333,9 @@ async def handle_ai_chat(
         "speech_code": SUPPORTED_LANGUAGES[lang]["speech_code"],
         "provider": provider,
         "tools_used": tool_bundle["tools_used"],
+        "knowledge_sources": [
+            {key: hit[key] for key in ("doc_id", "title", "category", "source", "source_date", "relevance_score")}
+            for hit in tool_bundle["context"].get("rag_knowledge", [])
+        ],
         "requires_reminder_confirmation": bool(tool_bundle["context"].get("reminder_requires_confirmation")),
     }

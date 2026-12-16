@@ -128,13 +128,22 @@ def sanitize_query(text: str) -> str:
 
 
 class AgriculturalRAGEngine:
-    """TF-IDF semantic retriever over verified ICAR/KVK/FAO agricultural documents."""
+    """TF-IDF retriever over a small, locally maintained agriculture corpus."""
 
     def __init__(self, documents: List[KnowledgeDocument] = KNOWLEDGE_CORPUS) -> None:
         self.documents = documents
         self._vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
         corpus_texts = [f"{d.title}. {d.content}" for d in self.documents]
         self._matrix = self._vectorizer.fit_transform(corpus_texts)
+
+    @property
+    def metadata(self) -> Dict[str, Any]:
+        return {
+            "source_status": "local_curated_reference",
+            "document_count": len(self.documents),
+            "latest_source_date": max((doc.source_date for doc in self.documents), default=None),
+            "notice": "This small local reference corpus is not a live or automatically updated official database.",
+        }
 
     def retrieve(self, query: str, top_k: int = 3, min_score: float = 0.05) -> List[Dict[str, Any]]:
         clean_q = sanitize_query(query)

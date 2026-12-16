@@ -243,7 +243,7 @@ def search_agricultural_knowledge(
     q: str = Query(..., min_length=2, max_length=300),
     top_k: int = Query(default=3, ge=1, le=6),
 ) -> dict:
-    return {"query": q, "results": rag_engine.retrieve(q, top_k=top_k)}
+    return {"query": q, **rag_engine.metadata, "results": rag_engine.retrieve(q, top_k=top_k)}
 
 
 # ---------------------------------------------------------------------------
