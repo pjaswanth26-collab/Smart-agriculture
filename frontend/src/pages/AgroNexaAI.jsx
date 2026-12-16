@@ -8,7 +8,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { chatWithAgroNexa, fetchAIChatHistory, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
+import { chatWithAgroNexa, fetchAIChatHistory, fetchKannadaAudio, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
 import { LANGUAGES, getAssistantLanguage, readLanguagePreference, saveLanguagePreference } from '../utils/assistantLanguage'
 import { createVoiceConversation } from '../utils/voiceConversation'
@@ -40,6 +40,8 @@ export default function AgroNexaAI() {
   const [transcript, setTranscript] = useState('')
   const [voiceError, setVoiceError] = useState('')
   const [localSpeechReady, setLocalSpeechReady] = useState(false)
+  const [localKannadaVoice, setLocalKannadaVoice] = useState(false)
+  const kannadaVoiceRef = useRef(false)
   const [speechMode, setSpeechMode] = useState(null)
   const controller = useRef(null)
   const askRef = useRef(null)
@@ -55,7 +57,7 @@ export default function AgroNexaAI() {
   const localSpeechSupported = localSpeechReady && recordingSupported
   const useLocalSpeech = localSpeechSupported && speechMode !== 'browser'
   const speechSupported = useLocalSpeech || browserSpeechSupported
-  const speechOutputSupported = typeof window !== 'undefined' && Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined'
+  const speechOutputSupported = localKannadaVoice || (Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined')
 
   useEffect(() => {
     let active = true
@@ -71,7 +73,11 @@ export default function AgroNexaAI() {
 
   useEffect(() => {
     const request = new AbortController()
-    fetchSpeechStatus(request.signal).then(status => setLocalSpeechReady(status.local_available === true)).catch(() => {})
+    fetchSpeechStatus(request.signal).then(status => {
+      setLocalSpeechReady(status.local_available === true)
+      kannadaVoiceRef.current = Boolean(window.Audio && status.local_voices?.includes('kn-IN'))
+      setLocalKannadaVoice(kannadaVoiceRef.current)
+    }).catch(() => {})
     return () => request.abort()
   }, [])
 
@@ -83,6 +89,8 @@ export default function AgroNexaAI() {
       ask: (question, isActive) => askRef.current(question, false, isActive, microphoneLanguageRef.current),
       describeError: getErrorMessage,
       transcribe: transcribeVoiceQuestion,
+      hasKannadaVoice: () => kannadaVoiceRef.current,
+      kannadaAudio: fetchKannadaAudio,
       browserSpeechFailed: () => setSpeechMode('local'),
     })
     return () => {

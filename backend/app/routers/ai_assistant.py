@@ -7,6 +7,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -14,7 +15,7 @@ from app.database import get_db
 from app.models import AIConversation
 from app.models import User
 from app.routers.auth import require_current_user
-from app.services import local_speech
+from app.services import kannada_voice, local_speech
 from app.services.ai_assistant import (
     AIReplyUnavailable,
     SUPPORTED_LANGUAGES,
@@ -45,7 +46,24 @@ def list_supported_languages() -> dict:
 
 @router.get("/speech-status")
 def speech_status(_: User = Depends(require_current_user)) -> dict:
-    return {"local_available": local_speech.available()}
+    return {"local_available": local_speech.available(), "local_voices": ["kn-IN"] if kannada_voice.available() else []}
+
+
+class KannadaSpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=650)
+
+
+@router.post("/speak-kannada")
+async def speak_kannada(payload: KannadaSpeechRequest, _: User = Depends(require_current_user)) -> Response:
+    if not kannada_voice.available():
+        raise HTTPException(503, "Local Kannada voice is unavailable.")
+    try:
+        audio = await run_in_threadpool(kannada_voice.synthesize, payload.text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(503, "The Kannada voice could not generate audio.") from exc
+    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/transcribe")

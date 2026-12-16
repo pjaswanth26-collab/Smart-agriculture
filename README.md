@@ -103,6 +103,16 @@ If the browser speech service cannot listen, enable local Whisper transcription.
 
 Restart the API and refresh the assistant. With **Local transcription** selected, allow microphone access, speak, then select **Finish and send**. This mode needs browser support for WebM/Opus recording. Audio goes to your AgroNexa server for transcription and is discarded after processing. The downloaded model runs on the server without a cloud speech key and can miss words, especially with background noise or regional accents.
 
+For a local Kannada demonstration, run `ollama pull gemma3:4b`, start Ollama, and set `OLLAMA_BASE_URL=http://127.0.0.1:11434` and `OLLAMA_MODEL=gemma3:4b` in `backend/.env`. Set `OLLAMA_NUM_GPU=0` if the GPU runner stalls. The first reply may take longer while Ollama loads the model. To enable the optional local Kannada voice, install `requirements-voice.txt` and run the following from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "torch==2.8.0" --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install "transformers>=4.56,<5"
+.\.venv\Scripts\python.exe -c 'from huggingface_hub import snapshot_download; snapshot_download("facebook/mms-tts-kan", local_dir="data/kannada-voice/native", allow_patterns=["*.json","model.safetensors"])'
+```
+
+Restart AgroNexa, select **ಕನ್ನಡ (Kannada)**, and try **ಟೊಮೇಟೊ ಗಿಡಕ್ಕೆ ಯಾವಾಗ ನೀರು ಹಾಕಬೇಕು?**. Use **Read aloud** to retry if your browser blocks automatic audio. The local model is intended here for a school demonstration. Check its license before any other use. [Kannada MMS model](https://huggingface.co/facebook/mms-tts-kan).
+
 - SQLite database: `backend/agronexa.db` (created when the API starts).
 - Back up this file before moving or replacing a local database.
 - Farm, crop, report, notification, and chat-history API routes require a signed-in account and are scoped to that account.

@@ -146,6 +146,34 @@ test('local recording releases the microphone before transcription and chat', as
   f.spoken[0].onend()
 })
 
+test('the local Kannada voice plays without a system voice and releases audio on stop', async () => {
+  const f = fixture()
+  delete f.browser.speechSynthesis
+  const released = []
+  let audio
+  f.browser.URL = {
+    createObjectURL: () => 'blob:kannada-test',
+    revokeObjectURL: url => released.push(url),
+  }
+  f.browser.Audio = class {
+    constructor(url) { this.url = url; audio = this }
+    async play() { this.played = true }
+    pause() { this.paused = true }
+  }
+  f.callbacks.hasKannadaVoice = () => true
+  f.callbacks.kannadaAudio = async text => {
+    assert.equal(text, 'ನಮಸ್ಕಾರ')
+    return new Blob(['audio'])
+  }
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  voice.play('ನಮಸ್ಕಾರ', 'kn-IN', 1)
+  await Promise.resolve()
+  assert.equal(audio.played, true)
+  voice.stop()
+  assert.equal(audio.paused, true)
+  assert.deepEqual(released, ['blob:kannada-test'])
+})
+
 
 const multilingualTurns = [
   ["en-IN", "How do I care for tomato plants?", "Check the soil before watering."],

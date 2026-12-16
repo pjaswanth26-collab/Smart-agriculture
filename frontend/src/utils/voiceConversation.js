@@ -15,6 +15,7 @@ export function createVoiceConversation(browser, callbacks) {
   let recognition = null
   let closing = null
   let playback = null
+  let cancelLocalPlayback = null
   let audioTimer = null
   let resumeTimer = null
   let permissionTimer = null
@@ -37,7 +38,9 @@ export function createVoiceConversation(browser, callbacks) {
     }
     if (playback) {
       playback = null
-      try { synthesis.cancel() } catch { /* The audio engine may already be unavailable. */ }
+      const cancel = cancelLocalPlayback
+      cancelLocalPlayback = null
+      try { if (cancel) cancel(); else synthesis.cancel() } catch { /* The audio engine may already be unavailable. */ }
     }
     callbacks.state('idle')
   }
@@ -48,8 +51,51 @@ export function createVoiceConversation(browser, callbacks) {
     callbacks.state('error')
   }
 
+  async function speakLocally(reply, rate, resume) {
+    const request = new AbortController()
+    let objectUrl
+    let audio
+    playback = request
+    const release = () => {
+      request.abort()
+      if (audio) {
+        audio.onended = audio.onerror = null
+        audio.pause()
+      }
+      if (objectUrl) browser.URL.revokeObjectURL(objectUrl)
+    }
+    cancelLocalPlayback = release
+    callbacks.state('speaking')
+    audioTimer = setTimeout(() => fail('Kannada audio took too long. The answer is available in chat.'), 120000)
+    try {
+      const blob = await callbacks.kannadaAudio(reply.slice(0, 650), request.signal)
+      if (playback !== request) return
+      objectUrl = browser.URL.createObjectURL(blob)
+      audio = new browser.Audio(objectUrl)
+      audio.playbackRate = rate
+      audio.onended = () => {
+        if (playback !== request) return
+        clearTimeout(audioTimer)
+        playback = null
+        cancelLocalPlayback = null
+        release()
+        callbacks.state('idle')
+        if (continuous && resume) resumeTimer = setTimeout(resume, 300)
+      }
+      audio.onerror = () => {
+        if (playback === request) fail('Kannada audio could not play. The answer is available in chat.')
+      }
+      await audio.play()
+    } catch {
+      if (playback === request) fail('Kannada audio could not play. Use Read aloud to retry or read the reply in chat.')
+    }
+  }
+
   function speak(reply, language, rate, resume) {
     if (recognition || closing) return fail('The microphone is still closing. Try audio playback again in a moment.')
+    if (language.toLowerCase() === 'kn-in' && callbacks.hasKannadaVoice?.() && browser.Audio) {
+      return speakLocally(reply, rate, resume)
+    }
     if (!synthesis || !browser.SpeechSynthesisUtterance) {
       fail('Spoken replies are unavailable in this browser. The answer is available in chat.')
       return

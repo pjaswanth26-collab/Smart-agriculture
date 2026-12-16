@@ -296,13 +296,18 @@ async def _call_configured_llm(
 
     if ollama_url:
         try:
-            async with httpx.AsyncClient(timeout=9.0) as client:
+            options = {"num_ctx": 2048, "num_predict": 120, "temperature": 0.2}
+            gpu_layers = os.getenv("OLLAMA_NUM_GPU", "").strip()
+            if gpu_layers.isdecimal():
+                options["num_gpu"] = int(gpu_layers)
+            async with httpx.AsyncClient(timeout=45.0) as client:
                 resp = await client.post(
                     f"{ollama_url.rstrip('/')}/api/generate",
                     json={
                         "model": os.getenv("OLLAMA_MODEL", "llama3.2"),
-                        "prompt": f"{system_prompt}\n\nFarmer: {message}\nAgroNexa AI:",
+                        "prompt": f"{system_prompt}\nUse two or three short sentences.\n\nFarmer: {message}\nAgroNexa AI:",
                         "stream": False,
+                        "options": options,
                     },
                 )
                 resp.raise_for_status()
@@ -431,7 +436,7 @@ async def handle_ai_chat(
             tool_context=tool_bundle["context"],
             ai_execution_mode=ai_execution_mode,
             recent_turns=recent_turns,
-        ), timeout=20)
+        ), timeout=50 if os.getenv("OLLAMA_BASE_URL", "").strip() else 20)
     except asyncio.TimeoutError:
         llm_res = None
 

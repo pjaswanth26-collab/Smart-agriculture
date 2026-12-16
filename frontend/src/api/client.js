@@ -175,10 +175,13 @@ export const addPlantFollowup = async (reportId, payload) =>
 
 // AgroNexa 3.0 — Voice & Chat AI Assistant
 export const chatWithAgroNexa = async (payload, signal) =>
-  (await apiClient.post('/api/ai/chat', payload, { timeout: 55000, signal })).data
+  (await apiClient.post('/api/ai/chat', payload, { timeout: 75000, signal })).data
 
 export const fetchSpeechStatus = async (signal) =>
   (await apiClient.get('/api/ai/speech-status', { signal })).data
+
+export const fetchKannadaAudio = async (text, signal) =>
+  (await apiClient.post('/api/ai/speak-kannada', { text }, { responseType: 'blob', signal, timeout: 45000 })).data
 
 export async function transcribeVoiceQuestion(audio, language, signal) {
   const form = new FormData()

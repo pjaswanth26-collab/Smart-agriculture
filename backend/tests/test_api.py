@@ -470,6 +470,21 @@ def test_voice_transcription_requires_sign_in_and_handles_empty_results(monkeypa
     assert client.post(path, files=clip).json() == {"transcript": "How can I prevent pests?"}
 
 
+def test_local_kannada_voice_requires_sign_in_and_returns_audio(monkeypatch):
+    from app.services import kannada_voice
+
+    path = "/api/ai/speak-kannada"
+    question = {"text": "ನಮಸ್ಕಾರ"}
+    assert client.post(path, json=question, headers={"Authorization": ""}).status_code == 401
+    monkeypatch.setattr(kannada_voice, "available", lambda: False)
+    assert client.post(path, json=question).status_code == 503
+    monkeypatch.setattr(kannada_voice, "available", lambda: True)
+    monkeypatch.setattr(kannada_voice, "synthesize", lambda text: b"RIFF-test")
+    result = client.post(path, json=question)
+    assert result.headers["content-type"] == "audio/wav"
+    assert result.content == b"RIFF-test"
+
+
 @pytest.mark.parametrize("code, locale, name, question, reply", [
     ("en", "en-IN", "English", "How do I care for tomato plants?", "Check the soil before watering."),
     ("kn", "kn-IN", "Kannada", "ಟೊಮೇಟೊ ಗಿಡಕ್ಕೆ ನೀರು ಯಾವಾಗ ಕೊಡಬೇಕು?", "ಮಣ್ಣಿನ ತೇವವನ್ನು ಮೊದಲು ನೋಡಿ."),
