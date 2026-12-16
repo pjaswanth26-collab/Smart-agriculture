@@ -24,13 +24,13 @@ This is an implementation status report, not a production-readiness claim. It re
 
 ## Important gaps found
 
-- **Authorization and account isolation:** private data endpoints now require a signed bearer token and scope reads and writes to the authenticated account. Farm ownership is checked when attaching crops, soil reports, plant reports, irrigation records, activities, and transactions. Older SQLite databases receive additive `user_id` columns where needed. Legacy unowned records stay unassigned and are not exposed to accounts; assign them only through an explicit, verified migration.
+- **Legacy data ownership:** old records without a verified owner remain unassigned and are not exposed to accounts. Assign them only through an explicit, verified migration.
 - **Plant analysis is not a validated diagnostic model:** local screening is heuristic. Gemini vision is optional and requires a user-configured API key. There are no benchmarked field-photo model metrics or confidence calibration. The older `/api/detect-disease` endpoint still exists alongside Plant Doctor.
 - **AI voice support depends on the browser:** text chat works through configured providers or a local tool-based fallback. Browser speech recognition and speech synthesis support varies by browser and language; there is no wake-word service or independent speech provider.
 - **RAG is a small local TF-IDF corpus:** it is not an automated document-ingestion pipeline or a maintained vector database. Source dates and claims need routine verification before being described as current official guidance.
 - **Market prices need configuration:** live AGMARKNET access requires `DATA_GOV_API_KEY`; the app correctly returns no invented prices when it is not configured.
 - **Weather is live or cached, never simulated:** it needs network access for fresh readings. If no fresh provider response or cached reading exists, the API returns an unavailable error. The weather test now stubs the provider boundary so tests do not depend on internet access.
-- No Alembic migration workflow, PostgreSQL driver/configuration verification, CI pipeline, container deployment, or full accessibility/mobile/security test coverage was found in the audited files.
+- GitHub Actions now runs the backend API suite and frontend production build. There is still no Alembic migration workflow, PostgreSQL driver/configuration verification, container deployment, or full accessibility/mobile/security test coverage.
 
 ## Checks for this pass
 
@@ -41,4 +41,4 @@ This is an implementation status report, not a production-readiness claim. It re
 
 ## Next focused feature
 
-Complete the operational-readiness pass: review environment configuration, deployment instructions, CI/test coverage, and remaining API/security edge cases before calling the project ready to demonstrate or deploy.
+For a public deployment, the remaining work is a separate production-hardening phase: database migration/backup strategy, HTTPS and secret management, accessibility/mobile coverage, and a security review. The current branch is ready for a local demonstration with optional integrations configured as needed.
