@@ -102,6 +102,8 @@ def login(
     user_data: schemas.UserLogin,
     db: Session = Depends(get_db)
 ):
+    if not SECRET_KEY:
+        raise HTTPException(status_code=503, detail="SECRET_KEY is not configured; set it in backend/.env and restart the server")
     email = user_data.email.strip().lower()
 
     user = db.query(models.User).filter(

@@ -45,7 +45,7 @@ async def analyze_plant(
 
     files_bytes = []
     for f in files[:5]:
-        raw = await f.read()
+        raw = await f.read(MAX_IMAGE_BYTES + 1)
         if len(raw) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{f.filename} exceeds 10 MB limit.")
         files_bytes.append((f.filename or "upload.jpg", raw))

@@ -19,6 +19,7 @@ This is an implementation status report, not a production-readiness claim. It re
 - AI assistant shows voice input/output capability separately, keeps text chat usable without browser speech APIs, handles speech output failures without leaving the UI in a busy state, and clarifies that the command phrase is not a background wake-word service.
 - When local agricultural references match, AI replies return dated source metadata and persist it with account-scoped chat history. Plant Doctor displays its matched references. The knowledge-search API reports the corpus size and latest source date and identifies the corpus as a small local reference library, not a live official database.
 - Low-bandwidth support now caches the production app shell/static assets and selected read-only API responses. Private response caches are keyed by account and cleared on logout; cached fallback responses show a global timestamped notice. Writes are not queued offline.
+- Replaced the outdated setup/API guide with first-run Windows and macOS/Linux steps, corrected provider and database claims, documented account/offline behavior and limitations, and added GitHub Actions for backend checks and frontend builds. Login reports missing JWT configuration as a service error, and plant image routes cap reads at 10 MB + 1 byte before rejecting oversized uploads.
 - Private APIs require bearer authentication and scope personal records to the signed-in user. Farm ownership is checked when attaching crops, soil reports, plant reports, irrigation records, activities, and transactions. Older SQLite databases receive additive `user_id` columns where needed. Legacy unowned records stay unassigned and are not exposed to accounts; assign them only through an explicit, verified migration.
 
 ## Important gaps found
@@ -34,7 +35,7 @@ This is an implementation status report, not a production-readiness claim. It re
 ## Checks for this pass
 
 - Frontend production build: passed with Vite.
-- Backend tests: 7 passed, including unauthenticated-route and cross-account farm/crop isolation checks. One Starlette/httpx deprecation warning remains.
+- Backend tests: 7 passed, including unauthenticated-route and cross-account farm/crop isolation checks. One existing Starlette/httpx deprecation warning remains.
 - Python compilation: passed for backend app and tests.
 - `git diff --check`: passed; Git printed only line-ending normalization notices.
 

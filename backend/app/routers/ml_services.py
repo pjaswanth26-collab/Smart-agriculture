@@ -104,7 +104,7 @@ async def detect_disease(
             detail="Unsupported file format. Please upload a JPG, PNG, or WEBP leaf image.",
         )
 
-    image_bytes = await file.read()
+    image_bytes = await file.read(MAX_IMAGE_BYTES + 1)
     if not image_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

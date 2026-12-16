@@ -1,121 +1,113 @@
-# AgroNexa (SmartAgri): Smart Agriculture Management System
+# AgroNexa 3.0 — Smart Agriculture
 
-An integrated, full-stack decision-support web platform for farmers and agricultural learners combining farm & seasonal crop management, ML-driven crop recommendation, soil nutrient & fertilizer guidance, leaf disease screening, and weather-aware irrigation scheduling.
+AgroNexa is a student project that combines farm and crop records with agricultural decision-support tools. The website includes crop and soil guidance, weather and irrigation support, plant-photo screening, a text/voice assistant, market-price lookup, government-scheme references, reports, and notifications.
 
-> **Mandatory Disclaimer:** *Preliminary decision-support guidance only — validate with local agronomic experts and laboratory soil testing before field application.*
+> **Use carefully:** results are preliminary decision-support guidance. Confirm field decisions with a local agronomist and laboratory soil testing. Plant-photo results are not a laboratory diagnosis.
 
----
+## What runs locally
 
-## Architecture & Tech Stack
+- **Frontend:** React 18, Vite, Tailwind CSS
+- **API:** FastAPI, Python, SQLAlchemy
+- **Database:** SQLite by default; user records are stored in `backend/agronexa.db`
+- **Weather:** Open-Meteo, which needs no API key; cached readings are labeled and may be stale
+- **Optional integrations:** Gemini/OpenAI/Ollama for AI responses and Gemini vision; data.gov.in key for live AGMARKNET prices
+- **Offline support:** production app shell and selected read-only results can be cached in the browser. Changes are not saved while offline.
 
-- **Frontend:** React 18 (Vite), Tailwind CSS, Axios, React Router, Lucide Icons
-- **Backend:** Python FastAPI, Pydantic v2, Uvicorn ASGI, CORS enabled
-- **Database:** SQLite via SQLAlchemy ORM (configurable via `DATABASE_URL` for MySQL migration)
-- **Machine Learning:** Scikit-learn, XGBoost, Pandas, NumPy, Pillow, and an optional TensorFlow/Keras MobileNetV2 model (with a deterministic fallback so the API works out of the box)
+The app can start without optional AI or market API keys. If a provider is not configured or unavailable, the UI explains the fallback or missing data instead of inventing live readings.
 
----
+## Run on Windows (PowerShell)
 
-## Project Structure
+You need Python 3.10 or newer and Node.js 18 or newer.
 
-```text
-Smart-agriculture/
-├── backend/
-│   ├── app/
-│   │   ├── main.py              # FastAPI app, CORS, router registration, /api/health
-│   │   ├── database.py          # SQLAlchemy engine & session management
-│   │   ├── models.py            # Farmer, Farm, Crop, FarmActivity, RecommendationHistory
-│   │   ├── schemas.py           # Pydantic request/response schemas
-│   │   ├── routers/
-│   │   │   ├── farms.py         # Farm & FarmActivity CRUD
-│   │   │   ├── crops.py         # Crop CRUD linked to farms
-│   │   │   ├── ml_services.py   # Crop recommendation, fertilizer, disease & history
-│   │   │   └── weather.py       # OpenWeatherMap integration + mock fallback
-│   │   └── ml/
-│   │       ├── train_crop_model.py  # Decision Tree / Random Forest / XGBoost training
-│   │       ├── crop_predictor.py    # Loads crop_model.pkl or runs deterministic fallback
-│   │       ├── disease_detector.py  # MobileNetV2 224x224 wrapper + feature fallback
-│   │       └── advisory_engine.py   # NPK/pH fertilizer & irrigation scheduling rules
-│   ├── data/                    # Optional Crop_recommendation.csv & .h5 weights
-│   ├── tests/
-│   │   └── test_api.py          # FastAPI TestClient automated verification suite
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/
-│   ├── src/
-│   │   ├── api/client.js
-│   │   ├── components/          # Navbar, Sidebar, DisclaimerBanner, MetricCards
-│   │   ├── pages/               # Dashboard, Farms, Crops, ML & Weather pages
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   └── package.json
-└── README.md
-```
+### 1. Set up and start the API
 
----
+Open PowerShell in the project folder, then run:
 
-## Quick Start
-
-### 1. Backend Setup & ML Training
-
-```bash
+```powershell
 cd backend
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-# source .venv/bin/activate
-
-pip install -r requirements.txt
-cp .env.example .env   # Windows PowerShell: copy .env.example .env
-
-# Train crop recommendation model (generates synthetic seed data if Crop_recommendation.csv is absent)
-python -m app.ml.train_crop_model
-
-# Run automated API tests
-pytest -v
-
-# Start FastAPI server
-uvicorn app.main:app --reload --port 8000
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-Interactive API docs will be available at `http://localhost:8000/docs`.
+Open `backend/.env` and replace `SECRET_KEY` with a long random value. You can generate one with:
 
-### 2. Frontend Setup
+```powershell
+py -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
-```bash
+Copy the generated value into `.env`. Keep `.env` private and do not commit it. Start the API:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+Using `python -m uvicorn` runs Uvicorn from the project’s virtual environment, even if the `uvicorn` command itself is not on your PowerShell path. Keep this window open.
+
+### 2. Set up and start the website
+
+Open a second PowerShell window in the project folder:
+
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Open [http://localhost:5173](http://localhost:5173), create an account, and sign in. The API’s interactive documentation is at [http://localhost:8000/docs](http://localhost:8000/docs); its health check is [http://localhost:8000/api/health](http://localhost:8000/api/health).
 
-For production bundle verification:
+### macOS or Linux
 
-```bash
+From `backend/`, create and activate a virtual environment with `python3 -m venv .venv` and `source .venv/bin/activate`, install with `pip install -r requirements.txt`, copy `.env.example` to `.env`, set `SECRET_KEY`, and start with `python -m uvicorn app.main:app --reload --port 8000`. In another terminal, run `npm install` and `npm run dev` from `frontend/`.
+
+## Optional services
+
+Configure these in `backend/.env`, then restart the API:
+
+| Variable | Used for | If left blank |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Gemini chat and optional plant-photo vision | Local tool-based response or local photo screening |
+| `OPENAI_API_KEY` | Optional OpenAI chat provider | Other configured provider or local response |
+| `OLLAMA_BASE_URL` | Optional Ollama server, such as `http://localhost:11434` | Skipped |
+| `DATA_GOV_API_KEY` | Live AGMARKNET mandi prices | No price records are shown; official portal links remain available |
+| `WEATHER_API_KEY` | Not required by the current Open-Meteo weather service | Open-Meteo is used without a key |
+
+Plant disease model weights are optional. Without a compatible trained model, local disease screening can return **Inconclusive** and relies on visible image cues; it must not be presented as a confirmed diagnosis. Do not use synthetic training data as evidence of field accuracy.
+
+## Data and accounts
+
+- SQLite database: `backend/agronexa.db` (created when the API starts).
+- Back up this file before moving or replacing a local database.
+- Farm, crop, report, notification, and chat-history API routes require a signed-in account and are scoped to that account.
+- Existing records that have no owner remain unassigned and are not exposed to new accounts.
+- The browser stores its session token and selected offline read caches in local storage. Log out on shared computers; logging out clears AgroNexa’s saved API read cache.
+- Do not put real credentials, farmer personal data, or private photos into a public repository.
+
+## Verify the project
+
+From the repository root:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+cd ..\frontend
 npm run build
 ```
 
----
+The GitHub Actions workflow runs backend API checks and builds the frontend on pushes and pull requests.
 
-## Optional Dataset, Weights & API Key
+## Current limitations
 
-1. **Crop Recommendation Dataset:** Place Kaggle's `Crop_recommendation.csv` (`N, P, K, temperature, humidity, ph, rainfall, label`) into `backend/data/` and re-run `python -m app.ml.train_crop_model`.
-2. **PlantVillage MobileNetV2 Weights (optional):** Install TensorFlow with `pip install tensorflow`, then place your trained Keras `.h5` model at `backend/data/plant_disease_mobilenetv2.h5` (or configure `DISEASE_WEIGHTS_PATH` in `backend/.env`). Without weights, `disease_detector.py` runs its deterministic 224×224 RGB image-feature fallback without importing TensorFlow.
-3. **OpenWeatherMap Live Data:** Set `WEATHER_API_KEY=your_key` in `backend/.env`. When omitted, `/api/weather` serves deterministic mock weather and 3-day forecasts seamlessly.
+- The knowledge library is a small, dated local reference corpus, not a live or automatically updated official database.
+- Market prices require a data.gov.in API key. No prices are fabricated when it is absent.
+- Voice input/output depends on the browser’s speech APIs and language voices. Text chat remains available when speech is unsupported.
+- SQLite additive migrations are provided. PostgreSQL/MySQL operation and production deployment have not been verified.
+- This project does not include a Docker deployment. Do not expose a development server directly to the public internet. Production use needs deployment-specific HTTPS, secret management, database migration, backup, and security review.
 
----
+## Project folders
 
-## REST API Reference
-
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/` | Root welcome message & API metadata |
-| `GET` | `/api/health` | Database connectivity & ML model readiness |
-| `POST` / `GET` / `DELETE` | `/api/farms`, `/api/farms/{id}` | Farm CRUD + `/api/farms/{id}/activities` |
-| `POST` / `GET` / `DELETE` | `/api/crops`, `/api/crops/{id}` | Seasonal crop CRUD linked to farms |
-| `POST` | `/api/recommend-crop` | ML crop recommendation + logs history |
-| `POST` | `/api/fertilizer-guidance` | NPK & pH soil analysis + amendment advice |
-| `POST` | `/api/detect-disease` | Multipart leaf image screening (224×224) |
-| `GET` | `/api/weather` | Live/mock weather, 3-day outlook & irrigation advice |
-| `GET` | `/api/history` | Recent `RecommendationHistory` records |
+```text
+backend/    FastAPI app, SQLAlchemy models, services, and API checks
+frontend/   React/Vite website and offline shell
+README.md   Setup and usage guide
+```
