@@ -17,7 +17,7 @@ export default function FarmManagement() {
     farm_name: '',
     location: '',
     area_acres: '',
-    soil_type: 'Black Cotton',
+    soil_type: '',
   })
   const [formErrors, setFormErrors] = useState({})
 
@@ -42,6 +42,7 @@ export default function FarmManagement() {
     if (form.farmer_name.trim().length < 2) errs.farmer_name = 'Enter farmer name (min 2 characters).'
     if (form.farm_name.trim().length < 2) errs.farm_name = 'Enter farm name (min 2 characters).'
     if (form.location.trim().length < 2) errs.location = 'Enter village, district, or city.'
+    if (!SOIL_TYPES.includes(form.soil_type)) errs.soil_type = 'Choose a soil type.'
     const acres = Number(form.area_acres)
     if (!form.area_acres || Number.isNaN(acres) || acres <= 0) {
       errs.area_acres = 'Area must be a positive number of acres.'
@@ -65,7 +66,7 @@ export default function FarmManagement() {
         area_acres: Number(form.area_acres),
         soil_type: form.soil_type,
       })
-      setForm({ farmer_name: '', farm_name: '', location: '', area_acres: '', soil_type: 'Black Cotton' })
+      setForm({ farmer_name: '', farm_name: '', location: '', area_acres: '', soil_type: '' })
       setFormErrors({})
       setSuccess('Farm registered successfully.')
       await loadFarms()
@@ -121,17 +122,17 @@ export default function FarmManagement() {
         {/* Add Farm Form */}
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-1"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 lg:col-span-1"
           noValidate
         >
           <div className="mb-4 flex items-center gap-2">
             <MapPin className="h-5 w-5 text-emerald-700" />
-            <h2 className="text-base font-semibold text-slate-900">Register New Farm</h2>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">Register New Farm</h2>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Farmer / Owner Name</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200">Farmer / Owner Name</label>
               <input
                 type="text"
                 value={form.farmer_name}
@@ -143,7 +144,7 @@ export default function FarmManagement() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Farm Name</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200">Farm Name</label>
               <input
                 type="text"
                 value={form.farm_name}
@@ -155,7 +156,7 @@ export default function FarmManagement() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Location</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200">Location</label>
               <input
                 type="text"
                 value={form.location}
@@ -168,7 +169,7 @@ export default function FarmManagement() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Area (Acres)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200">Area (Acres)</label>
                 <input
                   type="number"
                   step="0.1"
@@ -182,9 +183,12 @@ export default function FarmManagement() {
               </div>
 
               <div>
-                <label htmlFor="farm-soil-type" className="block text-xs font-semibold text-slate-700">Soil Type</label>
+                <label htmlFor="farm-soil-type" className="block text-xs font-semibold text-slate-700 dark:text-zinc-200">Soil Type</label>
                 <select
                   id="farm-soil-type"
+                  aria-invalid={Boolean(formErrors.soil_type)}
+                  aria-describedby={formErrors.soil_type ? 'farm-soil-type-error' : undefined}
+                  required
                   value={form.soil_type}
                   onChange={(e) => setForm({ ...form, soil_type: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
@@ -196,6 +200,7 @@ export default function FarmManagement() {
                     </option>
                   ))}
                 </select>
+                {formErrors.soil_type && <p id="farm-soil-type-error" className="mt-1 text-xs text-rose-600 dark:text-rose-300">{formErrors.soil_type}</p>}
               </div>
             </div>
 

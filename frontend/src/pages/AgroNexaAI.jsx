@@ -210,7 +210,7 @@ export default function AgroNexaAI() {
             onChange={event => changeLanguage(event.target.value)}
             disabled={processing}
             aria-label="Assistant language"
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="form-control-contrast rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
             <option value="auto">Detect typed language automatically</option>
             {LANGUAGES.map((l) => (
@@ -280,7 +280,7 @@ export default function AgroNexaAI() {
             <label className="flex items-center gap-2">Microphone mode
               <select value={useLocalSpeech ? 'local' : 'browser'} disabled={busy || speaking}
                 onChange={event => { stopVoice(); setSpeechMode(event.target.value) }}
-                className="rounded border border-stone-400 bg-white px-2 py-1 dark:bg-zinc-800">
+                className="form-control-contrast rounded border border-stone-400 bg-white px-2 py-1 dark:bg-zinc-800">
                 <option value="local">Local transcription</option>
                 <option value="browser">Browser speech service</option>
               </select>

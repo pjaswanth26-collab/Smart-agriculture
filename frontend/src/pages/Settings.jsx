@@ -104,7 +104,7 @@ export default function Settings() {
               <select
                 value={perfMode}
                 onChange={(e) => handlePerfChange(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                className="form-control-contrast mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
               >
                 <option value="automatic">Automatic</option>
                 <option value="lite">Lite Mode</option>
@@ -118,7 +118,7 @@ export default function Settings() {
               <select
                 value={aiMode}
                 onChange={(e) => handleAiModeChange(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                className="form-control-contrast mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
               >
                 <option value="hybrid">Hybrid (Local + Cloud)</option>
                 <option value="local">Local AI Only (Private)</option>

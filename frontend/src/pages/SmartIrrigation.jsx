@@ -106,7 +106,7 @@ export default function SmartIrrigation() {
             <select
               value={form.growth_stage}
               onChange={(e) => setForm({ ...form, growth_stage: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+              className="form-control-contrast mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
             >
               {STAGES.map((s) => (
                 <option key={s.value} value={s.value}>
@@ -122,7 +122,7 @@ export default function SmartIrrigation() {
               <select
                 value={form.soil_type}
                 onChange={(e) => setForm({ ...form, soil_type: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                className="form-control-contrast mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
               >
                 {['Black Cotton', 'Alluvial', 'Red Loamy', 'Sandy Loam', 'Clay Loam', 'Laterite'].map((s) => (
                   <option key={s} value={s}>

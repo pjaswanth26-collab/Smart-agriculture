@@ -98,7 +98,7 @@ export default function DiseaseScreening() {
               </ul>
             )}
             <label className="block font-medium">Plant part
-              <select value={part} onChange={event => setPart(event.target.value)} className={field}>
+              <select value={part} onChange={event => setPart(event.target.value)} className={`form-control-contrast ${field}`}>
                 {['leaf', 'whole plant', 'stem', 'root', 'flower', 'fruit'].map(value => <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
@@ -112,7 +112,7 @@ export default function DiseaseScreening() {
               <textarea value={environment} onChange={event => setEnvironment(event.target.value)} rows={2} maxLength={1000} className={field} />
             </label>
             <label className="block font-medium">Analysis mode
-              <select value={mode} onChange={event => setMode(event.target.value)} className={field}>
+              <select value={mode} onChange={event => setMode(event.target.value)} className={`form-control-contrast ${field}`}>
                 <option value="hybrid">Gemini vision when configured</option>
                 <option value="local">Local photo quality checks</option>
               </select>
