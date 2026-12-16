@@ -74,6 +74,12 @@ Configure these in `backend/.env`, then restart the API:
 
 Plant disease model weights are optional. Without a compatible trained model, local disease screening can return **Inconclusive** and relies on visible image cues; it must not be presented as a confirmed diagnosis. Do not use synthetic training data as evidence of field accuracy.
 
+### Plant Doctor
+
+Upload or capture up to five photos of a single plant. Include a whole-plant view and close-ups of symptoms. When `GEMINI_API_KEY` is configured, Gemini receives resized photos without camera metadata and the field notes supplied in the form. Set `PLANT_VISION_MODEL` to override the default model with a compatible image and structured-output model. Local mode checks image quality. Without a usable vision response, the report leaves identification and causes undetermined and offers general next steps. An optional trained leaf classifier can supplement a provider-confirmed leaf assessment.
+
+Report sections distinguish visible symptoms from possible diseases, pests, and nutrient stress. Saved reports and follow-ups belong to the signed-in account. Reports can be exported as JSON, and the browser can read a summary aloud where speech synthesis is available. Identification certainty is qualitative. Coverage and accuracy for Indian crops, fruit trees and other plants have not been benchmarked, and photo quality checks can reject some usable images. The automated suite uses a real tomato photo with a mocked provider transport. It does not measure live Gemini diagnostic accuracy. [Test photo by N3v3rl4nd, public domain](https://commons.wikimedia.org/wiki/File:Leaf-miner-tomato.jpg).
+
 ## Data and accounts
 
 - SQLite database: `backend/agronexa.db` (created when the API starts).

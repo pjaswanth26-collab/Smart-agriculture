@@ -9,6 +9,8 @@ export const apiClient = axios.create({
 })
 
 const OFFLINE_CACHE_PREFIX = 'agronexa:offline:'
+// Remove reports saved by older builds without an account-specific cache key.
+try { localStorage.removeItem('agronexa_cached_reports') } catch { /* Storage can be disabled. */ }
 
 const currentCacheOwner = () => {
   try {
@@ -24,20 +26,21 @@ const notifyCache = (name, detail) => {
 }
 
 async function cachedRead(path, params = {}, { isPrivate = true } = {}) {
+  const session = isPrivate ? localStorage.getItem('access_token') : null
   const owner = isPrivate ? currentCacheOwner() : 'public'
-  const cacheKey = owner
+  const cacheKey = owner && (!isPrivate || session)
     ? `${OFFLINE_CACHE_PREFIX}${owner}:${path}:${JSON.stringify(params)}`
     : null
   try {
     const { data } = await apiClient.get(path, { params })
-    if (cacheKey) {
+    if (cacheKey && (!isPrivate || session === localStorage.getItem('access_token'))) {
       try { localStorage.setItem(cacheKey, JSON.stringify({ data, saved_at: new Date().toISOString() })) } catch { /* Cache is optional when storage is full or disabled. */ }
     }
     notifyCache('agronexa:fresh-data', { endpoint: path })
     return data
   } catch (error) {
     if (error?.response && error.response.status < 500) throw error
-    if (!cacheKey) throw error
+    if (!cacheKey || (isPrivate && session !== localStorage.getItem('access_token'))) throw error
     try {
       const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null')
       if (cached) {
@@ -160,7 +163,7 @@ export const analyzePlantDoctor = async (formData) =>
   (
     await apiClient.post('/api/plant-doctor/analyze', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 30000,
+      timeout: 45000,
     })
   ).data
 

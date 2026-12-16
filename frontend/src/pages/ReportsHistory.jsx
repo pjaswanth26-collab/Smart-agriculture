@@ -1,6 +1,46 @@
 import React, { useEffect, useState } from 'react'
 import { Download, FileText, Printer } from 'lucide-react'
-import { fetchHistory, fetchPlantReports, fetchSoilReports, getErrorMessage } from '../api/client'
+import { addPlantFollowup, fetchHistory, fetchPlantReports, fetchSoilReports, getErrorMessage } from '../api/client'
+import PlantReportDetails from '../components/PlantReportDetails'
+
+function FollowUpForm({ reportId, onSaved }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const observed = values.get('observed_change').trim()
+    if (observed.length < 3) return setError('Describe the change in at least three characters.')
+    setBusy(true)
+    setError('')
+    try {
+      onSaved(await addPlantFollowup(reportId, {
+        observed_change: observed,
+        treatment_applied: values.get('treatment_applied').trim() || null,
+      }))
+      form.reset()
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="no-print mt-4 space-y-2 text-sm">
+      <label className="block">What changed?
+        <textarea required minLength={3} maxLength={1500} name="observed_change" className="block w-full rounded border border-stone-400 bg-transparent p-2" />
+      </label>
+      <label className="block">Care applied (optional)
+        <input maxLength={200} name="treatment_applied" className="block w-full rounded border border-stone-400 bg-transparent p-2" />
+      </label>
+      <button disabled={busy} className="rounded border border-stone-400 px-3 py-2">{busy ? 'Saving…' : 'Save follow-up'}</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  )
+}
 
 export default function ReportsHistory() {
   const [tab, setTab] = useState('plant')
@@ -24,19 +64,9 @@ export default function ReportsHistory() {
         setPlantReports(p)
         setSoilReports(s)
         setHistory(h)
-        // Cache latest reports offline for low-internet access
-        localStorage.setItem('agronexa_cached_reports', JSON.stringify({ plant: p, soil: s, updatedAt: new Date().toISOString() }))
       } catch (err) {
         if (!active) return
-        const cached = localStorage.getItem('agronexa_cached_reports')
-        if (cached) {
-          const parsed = JSON.parse(cached)
-          setPlantReports(parsed.plant || [])
-          setSoilReports(parsed.soil || [])
-          setError(`Offline mode: showing cached reports from ${new Date(parsed.updatedAt).toLocaleString()}`)
-        } else {
-          setError(getErrorMessage(err))
-        }
+        setError(getErrorMessage(err))
       } finally {
         if (active) setLoading(false)
       }
@@ -138,7 +168,7 @@ export default function ReportsHistory() {
                     </p>
                   </div>
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    {r.health_status} ({r.confidence}%)
+                    {r.health_status} · {r.report?.sections?.A_identification?.certainty || 'Legacy report'}
                   </span>
                 </div>
                 {r.followups?.length > 0 && (
@@ -146,6 +176,22 @@ export default function ReportsHistory() {
                     Follow-ups logged: {r.followups.length} (Latest: {r.followups[r.followups.length - 1].observed_change})
                   </p>
                 )}
+                <details className="mt-3 text-stone-800 dark:text-zinc-100">
+                  <summary className="cursor-pointer text-sm font-semibold">Full report and follow-up log</summary>
+                  <div className="mt-3">
+                    <PlantReportDetails report={r.report} reportId={r.id} />
+                    {r.followups?.length > 0 && (
+                      <ul className="mt-4 space-y-2 text-sm">
+                        {r.followups.map(entry => (
+                          <li key={entry.id}>{new Date(entry.created_at).toLocaleDateString()} · {entry.observed_change}{entry.treatment_applied && ` · Care: ${entry.treatment_applied}`}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <FollowUpForm reportId={r.id} onSaved={entry => setPlantReports(previous => previous.map(item =>
+                      item.id === r.id ? { ...item, followups: [...(item.followups || []), entry] } : item
+                    ))} />
+                  </div>
+                </details>
               </div>
             ))
           )}

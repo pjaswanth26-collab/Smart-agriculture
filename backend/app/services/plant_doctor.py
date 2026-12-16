@@ -1,23 +1,17 @@
-"""Advanced Multimodal AI Plant Doctor & Intelligent Image Validation pipeline.
-
-Implements strict image validation (magic bytes, corruption, resolution, blur,
-exposure, and Plant vs Non-Plant classification) before running analysis.
-Never forces a disease prediction on non-plant or unreadable images.
-"""
+"""Plant Doctor photo checks, optional vision assessment and advisory reports."""
 
 from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
-import httpx
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps
 
-from app.ml.disease_detector import DISEASE_CLASSES, disease_detector
+from app.ml.disease_detector import disease_detector
+from app.services.plant_vision import GeminiVision, VisionProvider, VisionUnavailable
 from app.services.rag_engine import rag_engine
 
 MIN_RESOLUTION = 64
@@ -118,7 +112,7 @@ PLANT_SPECIES_PROFILES: Dict[str, Dict[str, Any]] = {
 
 
 def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
-    """Validate image integrity, sharpness, exposure, and whether it contains a plant."""
+    """Check image integrity, sharpness, and exposure before vision assessment."""
     if not image_bytes:
         return {"valid": False, "reason": "empty", "message": "Uploaded image file is empty."}
 
@@ -143,10 +137,12 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
             img.verify()
         with Image.open(io.BytesIO(image_bytes)) as img:
             width, height = img.size
+            if width * height > 24_000_000:
+                return {"valid": False, "reason": "too_many_pixels", "message": "Use a photo below 24 megapixels."}
             fmt = img.format or "UNKNOWN"
             rgb_img = img.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
             arr = np.asarray(rgb_img, dtype=np.float32) / 255.0
-    except (UnidentifiedImageError, OSError, Exception):
+    except (OSError, ValueError, Image.DecompressionBombError):
         return {
             "valid": False,
             "reason": "corrupt_image",
@@ -157,7 +153,7 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
         return {
             "valid": False,
             "reason": "low_resolution",
-            "message": f"Image resolution ({width}x{height}) is too small. Please upload a clearer photo (at least 224x224).",
+            "message": f"Image resolution ({width}x{height}) is too small. Please upload a clearer photo (at least 64x64).",
         }
 
     # Grayscale brightness & Laplacian variance for blur detection
@@ -176,8 +172,7 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
             "message": "The photograph is washed out / overexposed. Please avoid direct glare and retake.",
         }
 
-    # Discrete 2D Laplacian variance (only reject near-flat images; synthetic uniform test PNGs can have low variance,
-    # so only reject extreme blur on natural photos when edge variance < 2.0 unless completely uniform)
+    # Discrete 2D Laplacian variance estimates edge sharpness.
     lap = (
         -4.0 * gray[1:-1, 1:-1]
         + gray[:-2, 1:-1]
@@ -188,35 +183,14 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
     blur_var = float(np.var(lap))
     is_uniform_sample = float(np.std(gray)) < 5.0
 
-    # Botanical Plant vs Non-Plant heuristic:
-    # 1. Excess Green Index (ExG = 2G - R - B)
-    # 2. Earthy/foliage chlorosis (amber/olive/green) vs pure white documents / blue-grey UI / skin tones
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-    exg = (2.0 * g) - r - b
-    green_foliage_ratio = float(np.mean((exg > 0.04) & (g > b)))
+    green_foliage_ratio = float(np.mean(((2 * g - r - b) > 0.04) & (g > b)))
     yellow_leaf_ratio = float(np.mean((r > 0.30) & (g > 0.25) & (b < 0.28) & (g >= b * 1.15)))
-    plant_pixel_ratio = green_foliage_ratio + (0.6 * yellow_leaf_ratio)
-
-    # Reject obvious documents/screenshots (mostly near-white or neutral grey)
-    neutral_bright_ratio = float(np.mean((r > 0.82) & (g > 0.82) & (b > 0.82) & (np.abs(r - b) < 0.08)))
-    # Reject blue/cyan-heavy images (vehicles/sky/screens with almost zero vegetation)
-    blue_dominant_ratio = float(np.mean((b > r * 1.15) & (b > g * 1.05)))
-
-    if (plant_pixel_ratio < 0.08 and neutral_bright_ratio > 0.45) or (
-        plant_pixel_ratio < 0.06 and blue_dominant_ratio > 0.25
-    ) or (plant_pixel_ratio < 0.05 and not is_uniform_sample):
-        return {
-            "valid": False,
-            "reason": "non_plant",
-            "message": NON_PLANT_MESSAGE,
-        }
-
-    # Check blur only for textured non-uniform images
-    if not is_uniform_sample and blur_var < BLUR_VARIANCE_THRESHOLD and float(np.std(gray)) > 12.0:
+    if is_uniform_sample or (blur_var < BLUR_VARIANCE_THRESHOLD and float(np.std(gray)) > 12):
         return {
             "valid": False,
             "reason": "blurry",
-            "message": "This photograph appears blurry. Hold the camera steady about 20-30 cm from the plant and retake.",
+            "message": "This photo lacks sharp detail. Retake it in daylight with the plant in focus.",
         }
 
     # Extract honest visible symptom ratios
@@ -232,67 +206,24 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
         "brightness": round(mean_brightness, 1),
         "sharpness_score": round(blur_var, 1),
         "visible_metrics": {
-            "healthy_green_pct": round(green_foliage_ratio * 100.0, 1),
-            "chlorosis_yellow_pct": round(yellow_leaf_ratio * 100.0, 1),
-            "dark_lesion_pct": round(dark_lesion_ratio * 100.0, 1),
-            "powdery_surface_pct": round(powdery_ratio * 100.0, 1),
+            "green_pixel_pct": round(green_foliage_ratio * 100.0, 1),
+            "yellow_pixel_pct": round(yellow_leaf_ratio * 100.0, 1),
+            "dark_pixel_pct": round(dark_lesion_ratio * 100.0, 1),
+            "pale_pixel_pct": round(powdery_ratio * 100.0, 1),
         },
-        "array": arr,
     }
 
 
-async def _try_gemini_vision_analysis(
-    image_bytes: bytes,
-    crop_hint: str,
-    plant_part: str,
-    symptoms_text: str,
-) -> Optional[Dict[str, Any]]:
-    """Optional multimodal Gemini analysis when GEMINI_API_KEY is configured."""
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        return None
 
-    import base64
 
-    b64 = base64.b64encode(image_bytes).decode("utf-8")
-    mime_type = (
-        "image/png" if image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-        else "image/webp" if image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP"
-        else "image/jpeg"
-    )
-    prompt = (
-        "You are an agricultural plant pathologist assisting Indian farmers. "
-        f"Analyze this {plant_part} photo (farmer crop hint: '{crop_hint or 'unspecified'}', "
-        f"farmer symptom description: '{symptoms_text or 'none'}'). "
-        "First verify if it is actually a plant. If it is NOT a plant, return JSON {\"is_plant\": false}. "
-        "Otherwise return strict JSON with keys: is_plant (true), plant_name, scientific_name, "
-        "health_status (Healthy | Possible Issue | Significant Symptoms | Urgent Assessment), "
-        "possible_disease, confidence (0-100), severity, visible_abnormalities (list of strings), "
-        "immediate_actions (list of strings), uncertainty_note (string). Never invent pesticide dosages."
-    )
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inline_data": {"mime_type": mime_type, "data": b64}},
-                ]
-            }
-        ],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=18.0) as client:
-            resp = await client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(text)
-    except Exception:
-        return None
+def _vision_image(raw: bytes) -> bytes:
+    """Send a bounded, orientation-correct image without camera metadata."""
+    with Image.open(io.BytesIO(raw)) as image:
+        prepared = ImageOps.exif_transpose(image).convert("RGB")
+        prepared.thumbnail((1400, 1400))
+        output = io.BytesIO()
+        prepared.save(output, format="JPEG", quality=86)
+        return output.getvalue()
 
 
 async def analyze_plant_submission(
@@ -302,208 +233,170 @@ async def analyze_plant_submission(
     symptoms_text: str = "",
     environment_notes: str = "",
     ai_execution_mode: str = "hybrid",
+    provider: VisionProvider | None = None,
 ) -> Dict[str, Any]:
-    """Run full multimodal Plant Doctor pipeline and build A-Z report."""
-    ai_execution_mode = (ai_execution_mode or "hybrid").strip().lower()
-    if ai_execution_mode not in {"hybrid", "local"}:
+    """Assess accepted images and preserve the established saved report sections."""
+    mode = ai_execution_mode.strip().lower()
+    if mode not in {"local", "hybrid"}:
         raise ValueError("Analysis mode must be 'hybrid' or 'local'.")
-    validations = [validate_image_quality_and_plant(b) for _, b in files_bytes]
+    if not 1 <= len(files_bytes) <= 5:
+        return {"accepted": False, "message": "Upload between one and five photos."}
 
-    # Reject if primary or any image fails validation
-    for idx, val in enumerate(validations):
-        if not val["valid"]:
-            return {
-                "accepted": False,
-                "reason": val["reason"],
-                "message": val["message"],
-                "image_index": idx,
-            }
+    validations = []
+    for index, (_, raw) in enumerate(files_bytes):
+        check = validate_image_quality_and_plant(raw)
+        if not check["valid"]:
+            return {**check, "accepted": False, "message": f"Photo {index + 1}: {check['message']}"}
+        validations.append(check)
 
-    primary_bytes = files_bytes[0][1]
-    primary_val = validations[0]
-    vis = primary_val["visible_metrics"]
+    vision = None
+    reason = "Local mode checks photo quality only."
+    vision_status = "not_requested"
+    if mode == "hybrid":
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+        if provider is None and key:
+            provider = GeminiVision(key, os.getenv("PLANT_VISION_MODEL", "gemini-2.5-flash"))
+        vision_status = "unavailable"
+        reason = "Vision analysis is unavailable because the server has no Gemini API key."
+        if provider:
+            context = f"Part: {plant_part}. Crop hint: {crop_hint}. Symptoms: {symptoms_text}. Field notes: {environment_notes}."
+            try:
+                vision = await provider.assess([_vision_image(raw) for _, raw in files_bytes], context)
+                vision_status = "used"
+                reason = None
+            except VisionUnavailable:
+                reason = "The vision provider did not return a usable assessment. Try again later."
 
-    # Optional cloud multimodal vision when configured and permitted
-    vision_result = None
-    if ai_execution_mode != "local":
-        vision_result = await _try_gemini_vision_analysis(
-            primary_bytes, crop_hint, plant_part, symptoms_text
-        )
-        if vision_result and vision_result.get("is_plant") is False:
-            return {
-                "accepted": False,
-                "reason": "non_plant",
-                "message": NON_PLANT_MESSAGE,
-                "image_index": 0,
-            }
+    if vision and vision.subject == "unrelated":
+        return {"accepted": False, "reason": "non_plant", "message": NON_PLANT_MESSAGE}
 
-    # Local ML / heuristic prediction
-    local_pred = disease_detector.predict(primary_bytes)
-    has_weights = disease_detector.model is not None
-
-    if vision_result:
-        disease_name = vision_result.get("possible_disease") or local_pred["predicted_class"]
-        confidence = float(vision_result.get("confidence") or local_pred["confidence"])
-        health_status = vision_result.get("health_status") or "Possible Issue"
-        plant_name = vision_result.get("plant_name") or (crop_hint.title() if crop_hint else "Cultivated Plant")
-        scientific_name = vision_result.get("scientific_name") or "Confirmed via multimodal vision"
-        model_used = "Multimodal Vision AI + Local Validation"
-        abnormalities = vision_result.get("visible_abnormalities") or []
-        immediate_actions = vision_result.get("immediate_actions") or local_pred["preventive_care_tips"]
-        uncertainty_note = vision_result.get("uncertainty_note") or (
-            "Visual AI assessment only; confirm severe infections with a local KVK or plant pathology lab."
-        )
-    else:
-        disease_name = local_pred["predicted_class"]
-        confidence = float(local_pred["confidence"]) if has_weights else min(78.0, float(local_pred["confidence"]))
-        plant_key = (crop_hint or "").strip().lower()
-        species = PLANT_SPECIES_PROFILES.get(plant_key, PLANT_SPECIES_PROFILES["general"])
-        plant_name = species["common_name"] if crop_hint else "Plant Sample (Species Unspecified)"
-        scientific_name = species["scientific_name"]
-        model_used = local_pred["model_used"]
-        abnormalities = []
-        if vis["chlorosis_yellow_pct"] > 8:
-            abnormalities.append(f"Visible yellowing/chlorosis across ~{vis['chlorosis_yellow_pct']}% of sampled area")
-        if vis["dark_lesion_pct"] > 5:
-            abnormalities.append(f"Dark necrotic/spot regions (~{vis['dark_lesion_pct']}% of sampled area)")
-        if vis["powdery_surface_pct"] > 6:
-            abnormalities.append(f"Pale/powdery surface patches (~{vis['powdery_surface_pct']}% of sampled area)")
-        if not abnormalities and disease_name == "Healthy":
-            abnormalities.append("Dominant green chlorophyll coverage with minimal visible discoloration")
-
-        health_status = (
-            "No Obvious Health Issue Detected"
-            if disease_name == "Healthy" and vis["dark_lesion_pct"] < 5
-            else "Significant Visible Symptoms"
-            if disease_name == "Late Blight" or vis["dark_lesion_pct"] > 18
-            else "Possible Issue"
-        )
-        immediate_actions = local_pred["preventive_care_tips"]
-        uncertainty_note = (
-            "No pre-trained .h5 PlantVillage weights or cloud Vision API key detected; "
-            "analysis combines calibrated RGB symptom metrics with ICAR/KVK RAG knowledge. "
-            "Do not treat as a laboratory diagnosis."
-            if not has_weights
-            else "Model prediction based on uploaded photograph; confirm with local agronomist if symptoms persist."
-        )
-
-    gemini_configured = bool(os.getenv("GEMINI_API_KEY"))
-    analysis_mode = {
-        "requested": ai_execution_mode,
-        "vision_provider": "Gemini" if vision_result else None,
-        "vision_status": "used" if vision_result else "not_requested" if ai_execution_mode == "local" else "unavailable",
-        "fallback_reason": (
-            None if vision_result else "Local analysis was selected." if ai_execution_mode == "local"
-            else "GEMINI_API_KEY is not configured." if not gemini_configured
-            else "The vision provider did not return a usable result; local screening was used."
-        ),
-        "local_model": disease_detector.status,
-        "diagnostic_limit": "Preliminary visual screening only; not a laboratory diagnosis.",
+    plant = vision if vision and vision.subject == "plant" else None
+    identity = plant if plant and plant.identity_certainty in {"moderate", "high"} else None
+    common = identity.common_name if identity else None
+    scientific = identity.scientific_name if identity else None
+    family = identity.family if identity else None
+    certainty = identity.identity_certainty if any((common, scientific, family)) else "unconfirmed"
+    findings = {
+        key: [item.model_dump() for item in getattr(plant, key)] if plant else []
+        for key in ("diseases", "pests", "nutrients")
     }
+    observations = plant.observations if plant else []
+    disease = findings["diseases"][0] if findings["diseases"] else None
+    assessment_status = plant.health.capitalize() if plant else ("Inconclusive" if vision else "Analysis unavailable")
+    limitations = [
+        "Photo screening cannot confirm a cause or measure soil nutrient levels.",
+        "Identification certainty is the model's qualitative assessment. It has no field calibration.",
+    ]
+    if reason:
+        limitations.append(reason)
+    if vision and vision.subject == "unclear":
+        limitations.append("The photos do not clearly establish a single plant subject.")
+    if vision:
+        limitations.extend(vision.limitations)
+    actions = [
+        "Photograph the whole plant, affected areas, and both sides of a leaf in daylight.",
+        "Check nearby plants and record when symptoms began and whether they are spreading.",
+        "Contact your local Krishi Vigyan Kendra or agricultural extension officer if damage spreads quickly.",
+    ]
+    precautions = [
+        "Clean tools between plants and avoid handling wet foliage when possible.",
+        "Inspect fresh growth and leaf undersides regularly. Check water and drainage before changing inputs.",
+    ]
+    treatment = [
+        "Start with field scouting and confirm the likely cause before choosing treatment.",
+        "Use a soil or tissue test before changing fertilizer inputs for a suspected deficiency.",
+        "Ask your local agricultural extension officer about crop-specific integrated pest management options.",
+    ]
+    if findings["pests"]:
+        actions.insert(0, "Inspect leaf undersides and capture a close photo of any insect, eggs, or feeding marks.")
+    if findings["diseases"]:
+        precautions.append("Avoid moving symptomatic plant material between plots until the cause is checked.")
+    if findings["nutrients"]:
+        actions.insert(0, "Compare older and newer leaves and note recent watering and fertilizer changes.")
+    followup = "Take new photos from the same angles in 3–5 days. Seek help sooner if damage spreads rapidly."
+    reference_query = " ".join(item["name"] for group in findings.values() for item in group)
+    references = rag_engine.retrieve(reference_query, top_k=3) if reference_query else []
+    first = validations[0]
+    profile = PLANT_SPECIES_PROFILES.get((common or "").lower(), {})
+    # The existing trained leaf classifier is supplementary and only runs on a
+    # provider-confirmed plant leaf. Its closed set is unsuitable for ID or triage.
+    local_screen = None
+    if plant and plant_part == "leaf" and disease_detector.model is not None:
+        try:
+            prediction = disease_detector.predict(files_bytes[0][1])
+            local_screen = {
+                "label": prediction["predicted_class"],
+                "model": prediction["model_used"],
+                "limit": "Supplementary closed-set leaf model. It may miss or misclassify conditions outside its training classes.",
+            }
+        except (OSError, RuntimeError, ValueError):
+            limitations.append("The supplementary leaf model could not complete screening.")
 
-    # Color + text status mapping (never rely on colour alone)
-    if "No Obvious" in health_status or disease_name == "Healthy":
-        status_color = "green"
-    elif "Urgent" in health_status:
-        status_color = "red"
-    elif "Significant" in health_status:
-        status_color = "orange"
-    else:
-        status_color = "yellow"
-
-    species_profile = PLANT_SPECIES_PROFILES.get(
-        (crop_hint or "").strip().lower(), PLANT_SPECIES_PROFILES["general"]
-    )
-
-    rag_query = f"{disease_name} {crop_hint} {symptoms_text} {plant_part} precautions organic treatment"
-    rag_sources = rag_engine.retrieve(rag_query, top_k=3)
-
-    report = {
+    return {
         "accepted": True,
-        "image_hash": primary_val["sha256"],
-        "images_analyzed": len(files_bytes),
-        "model_used": model_used,
-        "analysis_mode": analysis_mode,
+        "image_hash": first["sha256"],
+        "images_analyzed": len(files_bytes) if vision else 0,
+        "images_checked": len(files_bytes),
+        "model_used": provider.name if vision and provider else "Photo quality checks",
+        "analysis_mode": {
+            "requested": mode,
+            "vision_provider": provider.name if vision and provider else None,
+            "vision_status": vision_status,
+            "fallback_reason": reason,
+            "local_model": disease_detector.status,
+            "diagnostic_limit": limitations[0],
+        },
         "simple_farmer_mode": {
-            "what_is_wrong": f"{disease_name} signs detected on {plant_part}." if disease_name != "Healthy" else "Your plant appears mostly green and healthy.",
-            "is_it_serious": local_pred["severity"],
-            "what_to_do_today": immediate_actions[:3],
-            "precautions": [
-                "Inspect nearby plants for similar spots or wilting.",
-                "Water at the base of the plant in the morning; keep leaves dry.",
-                "Wash hands and clean pruning tools before touching healthy plants.",
-            ],
-            "protect_other_plants": "Separate or prune badly infected leaves and dispose of them away from the field (do not compost).",
-            "when_to_call_expert": "Contact your nearest Krishi Vigyan Kendra (KVK) if symptoms spread rapidly over 48 hours or affect stems/roots.",
+            "what_is_wrong": assessment_status,
+            "is_it_serious": disease["severity"] if disease else "Unconfirmed",
+            "what_to_do_today": actions,
+            "precautions": precautions,
+            "protect_other_plants": precautions[0],
+            "when_to_call_expert": actions[-1],
         },
         "sections": {
             "A_identification": {
-                "common_name": plant_name,
-                "scientific_name": scientific_name,
-                "local_names": species_profile.get("local_names", {}),
-                "family": species_profile.get("family", "Unconfirmed"),
-                "crop_category": species_profile.get("category", "Agricultural Crop"),
+                "common_name": common or "Unidentified plant",
+                "scientific_name": scientific,
+                "family": family,
+                "certainty": certainty,
+                "confidence": None,
+                "local_names": profile.get("local_names", {}),
+                "crop_category": profile.get("category"),
                 "plant_part": plant_part,
-                "confidence": round(confidence, 1),
             },
             "B_health_assessment": {
-                "status": health_status,
-                "status_color": status_color,
-                "visible_abnormalities": abnormalities,
-                "possible_disease": disease_name,
-                "possible_pest_or_deficiency": (
-                    "Nutrient deficiency or sap-sucking pests can mimic early leaf yellowing; check leaf undersides and soil."
-                ),
+                "status": assessment_status,
+                "status_color": "orange" if plant and plant.health == "significant damage" else "yellow",
+                "visible_abnormalities": observations,
+                "possible_disease": disease["name"] if disease else "Undetermined",
+                "possible_pest_or_deficiency": "See the separate pest and nutrient findings.",
                 "affected_part": plant_part,
-                "estimated_severity": local_pred["severity"],
-                "alternative_diagnoses": [c for c in DISEASE_CLASSES if c != disease_name][:2],
-                "additional_info_needed": not bool(crop_hint and symptoms_text),
+                "estimated_severity": disease["severity"] if disease else "Unconfirmed",
+                "alternative_diagnoses": plant.alternatives if plant else [],
+                "additional_info_needed": not bool(plant and identity),
+                "findings": findings,
             },
-            "C_disease_info": {
-                "disease_name": disease_name,
-                "category": "Fungal / Oomycete Foliar Stress" if disease_name != "Healthy" else "None",
-                "spread_mechanism": "Airborne spores, rain splash, contaminated tools, or infected debris.",
-                "environmental_triggers": environment_notes or "High humidity (>75%), prolonged leaf wetness, or crowded canopy.",
-                "nearby_plant_risk": "Moderate to High if warm/humid conditions persist." if disease_name != "Healthy" else "Low",
-            },
-            "D_immediate_actions": immediate_actions,
-            "E_precautions_and_prevention": [
-                "Remove and safely destroy heavily infected leaves; never leave diseased debris in irrigation channels.",
-                "Irrigate at root level in early morning; avoid overhead sprinkling during evening hours.",
-                "Disinfect shears, knives, and stakes between plants.",
-                "Practice 2-3 season crop rotation with non-host crops.",
-                "Avoid working in the field when foliage is wet with dew or rain.",
-            ],
+            "C_disease_info": {"disease_name": disease["name"] if disease else "Undetermined", "findings": findings["diseases"]},
+            "D_immediate_actions": actions,
+            "E_precautions_and_prevention": precautions,
             "F_treatment_guidance": {
-                "organic_and_biological": [
-                    "Consider Trichoderma-enriched compost or neem-based botanicals as preventive IPM measures.",
-                    "Maintain balanced potassium and calcium nutrition to strengthen plant cell walls.",
-                ],
-                "chemical_safety_note": (
-                    "AgroNexa never invents pesticide mixtures or dosage rates. For any chemical spray, "
-                    "use only locally approved products verified by your KVK officer and follow the official product label with full PPE."
-                ),
+                "organic_and_biological": treatment,
+                "chemical_safety_note": "Confirm the cause with a local advisor before considering any crop protection product.",
             },
-            "G_cultivation_guide": species_profile["cultivation"],
-            "H_recovery_monitoring": {
-                "instructions": "Upload a follow-up photo in 3-5 days under similar daylight to track whether lesions stop expanding.",
-                "note": "Visual difference between photos alone does not confirm full recovery; inspect new shoots.",
-            },
+            "G_cultivation_guide": profile.get("cultivation", {}),
+            "H_recovery_monitoring": {"instructions": followup},
             "I_evidence_and_uncertainty": {
-                "directly_visible": vis,
-                "model_prediction": f"{disease_name} ({round(confidence, 1)}%)",
-                "uncertainty_note": uncertainty_note,
-                "requires_lab_test": "Soil nutrient levels, root pathogens, and viral infections require laboratory testing.",
+                "directly_visible": observations,
+                "uncertainty_note": " ".join(limitations),
+                "requires_lab_test": "Use soil or tissue testing to measure nutrient levels.",
+                "limitations": limitations,
+                "local_leaf_screening": local_screen,
             },
         },
-        "rag_references": rag_sources,
+        "rag_references": references,
         "image_metadata": {
-            "width": primary_val["width"],
-            "height": primary_val["height"],
-            "format": primary_val["format"],
-            "brightness": primary_val["brightness"],
-            "sharpness_score": primary_val["sharpness_score"],
+            **{key: first[key] for key in ("width", "height", "format", "brightness", "sharpness_score")},
             "preprocessed_shape": [224, 224, 3],
         },
     }
-    return report

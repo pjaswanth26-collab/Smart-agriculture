@@ -272,3 +272,113 @@ def test_authentication():
     me = client.get("/api/auth/me", headers={"Authorization": "Bearer " + login.json()["access_token"]})
     assert me.status_code == 200, me.text
     assert me.json()["email"] == payload["email"]
+
+
+def plant_upload(raw=None):
+    if raw is None:
+        raw = Path(__file__).with_name("plant_sample.jpg").read_bytes()
+    return ("files", ("sample.jpg", raw, "image/jpeg"))
+
+
+def vision_payload(**overrides):
+    return {
+        "subject": "plant",
+        "identity_certainty": "high",
+        "common_name": "Tomato",
+        "scientific_name": "Solanum lycopersicum",
+        "family": "Solanaceae",
+        "health": "visible stress",
+        "observations": ["Pale winding marks on a leaf"],
+        "diseases": [],
+        "pests": [{"name": "Possible leaf miner", "evidence": "Pale winding marks", "severity": "unknown", "certainty": "moderate"}],
+        "nutrients": [],
+        "alternatives": ["Physical damage"],
+        "limitations": ["No insect was confirmed"],
+        **overrides,
+    }
+
+
+def test_plant_doctor_multiphoto_gemini_and_privacy(monkeypatch):
+    import json
+    import httpx
+    from app.services import plant_vision
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    original_client = httpx.AsyncClient
+
+    def respond(request):
+        assert request.headers["x-goog-api-key"] == "test-key"
+        assert b"test-key" not in request.url.raw_path
+        body = json.loads(request.content)
+        assert sum("inlineData" in part for part in body["contents"][0]["parts"]) == 2
+        return httpx.Response(200, json={"candidates": [{
+            "finishReason": "STOP",
+            "content": {"parts": [{"text": json.dumps(vision_payload())}]},
+        }]})
+
+    monkeypatch.setattr(plant_vision.httpx, "AsyncClient", lambda **kwargs: original_client(
+        transport=httpx.MockTransport(respond), **kwargs
+    ))
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload(), plant_upload()])
+    assert result.status_code == 200, result.text
+    report = result.json()
+    assert report["images_analyzed"] == 2
+    assert report["sections"]["A_identification"]["common_name"] == "Tomato"
+    assert report["sections"]["B_health_assessment"]["findings"]["pests"][0]["name"] == "Possible leaf miner"
+    report_id = report["report_id"]
+    assert any(item["id"] == report_id for item in client.get("/api/plant-doctor/reports").json())
+    assert not any(item["id"] == report_id for item in other_client.get("/api/plant-doctor/reports").json())
+    assert client.get("/api/plant-doctor/reports", headers={"Authorization": ""}).status_code == 401
+    path = f"/api/plant-doctor/reports/{report_id}/followup"
+    assert other_client.post(path, json={"observed_change": "New growth"}).status_code == 404
+    assert client.post(path, json={"observed_change": "New growth"}).status_code == 201
+
+
+def test_plant_doctor_no_key_and_blur(monkeypatch):
+    from PIL import ImageFilter
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={"crop_hint": "Mango"})
+    assert result.status_code == 200, result.text
+    assert result.json()["analysis_mode"]["vision_status"] == "unavailable"
+    assert result.json()["sections"]["A_identification"]["common_name"] == "Unidentified plant"
+    image = Image.open(io.BytesIO(plant_upload()[1][1]))
+    output = io.BytesIO()
+    image.filter(ImageFilter.GaussianBlur(28)).save(output, "JPEG")
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload(output.getvalue())])
+    assert result.status_code == 400, result.text
+    assert "sharp detail" in result.json()["detail"]
+
+
+def test_plant_doctor_provider_failure_and_uncertainty(monkeypatch):
+    from app.services.plant_vision import GeminiVision, VisionAssessment, VisionUnavailable
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+    async def offline(*args):
+        raise VisionUnavailable
+
+    monkeypatch.setattr(GeminiVision, "assess", offline)
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()])
+    assert result.status_code == 200
+    assert result.json()["images_analyzed"] == 0
+
+    async def uncertain(*args):
+        return VisionAssessment.model_validate(vision_payload(identity_certainty="low"))
+
+    monkeypatch.setattr(GeminiVision, "assess", uncertain)
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()])
+    assert result.json()["sections"]["A_identification"]["scientific_name"] is None
+
+    async def unrelated(*args):
+        return VisionAssessment.model_validate(vision_payload(subject="unrelated"))
+
+    monkeypatch.setattr(GeminiVision, "assess", unrelated)
+    from PIL import ImageDraw
+    image = Image.new("RGB", (400, 400), "#7891ad")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((45, 50, 355, 350), fill="#ba9c7b", outline="#343434", width=12)
+    draw.line((45, 50, 355, 350), fill="#764249", width=9)
+    output = io.BytesIO()
+    image.save(output, "JPEG")
+    assert client.post("/api/plant-doctor/analyze", files=[plant_upload(output.getvalue())]).status_code == 400

@@ -28,23 +28,23 @@ class FollowUpCreate(BaseModel):
 @router.post("/analyze")
 async def analyze_plant(
     files: List[UploadFile] = File(...),
-    plant_part: str = Form(default="leaf"),
-    crop_hint: str = Form(default=""),
-    symptoms_text: str = Form(default=""),
-    environment_notes: str = Form(default=""),
+    plant_part: str = Form(default="leaf", max_length=60),
+    crop_hint: str = Form(default="", max_length=80),
+    symptoms_text: str = Form(default="", max_length=1000),
+    environment_notes: str = Form(default="", max_length=1000),
     ai_execution_mode: str = Form(default="hybrid"),
     farm_id: Optional[int] = Form(default=None),
     db: Session = Depends(get_db),
     current_user=Depends(require_current_user),
 ) -> dict:
     """Validate plant photos (reject non-plant/blurry/corrupt) and generate A-Z report."""
-    if not files:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please upload at least one plant photograph.")
+    if not 1 <= len(files) <= 5:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Upload between one and five photos.")
     if farm_id is not None and not db.query(Farm.id).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
 
     files_bytes = []
-    for f in files[:5]:
+    for f in files:
         raw = await f.read(MAX_IMAGE_BYTES + 1)
         if len(raw) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{f.filename} exceeds 10 MB limit.")
@@ -78,7 +78,7 @@ async def analyze_plant(
         status_color=health["status_color"],
         disease_name=health["possible_disease"],
         severity=health["estimated_severity"],
-        confidence=float(ident["confidence"]),
+        confidence=ident["confidence"] or 0.0,
         image_hash=result["image_hash"],
         report_json=json.dumps(result),
     )
@@ -89,7 +89,7 @@ async def analyze_plant(
             module_type="disease",
             input_summary=json.dumps({"plant_part": plant_part, "crop": crop_hint, "images": len(files_bytes)}),
             prediction_output=f"{health['possible_disease']} ({health['status']})",
-            confidence_or_notes=f"{ident['confidence']}% ({result['model_used']})",
+            confidence_or_notes=f"Identification: {ident['certainty']} ({result['model_used']})",
         )
     )
     db.commit()
