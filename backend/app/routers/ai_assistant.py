@@ -42,6 +42,13 @@ async def chat_with_agronexa(
     current_user: User = Depends(require_current_user),
 ) -> dict:
     """Process a farmer's voice/text message with tool-calling and conversation persistence."""
+    recent = (
+        db.query(AIConversation)
+        .filter(AIConversation.user_id == current_user.id, AIConversation.session_id == payload.session_id)
+        .order_by(AIConversation.id.desc())
+        .limit(6)
+        .all()
+    )
     result = await handle_ai_chat(
         db=db,
         message=payload.message,
@@ -52,6 +59,7 @@ async def chat_with_agronexa(
         user_id=current_user.id,
         confirm_reminder=payload.confirm_reminder,
         ai_execution_mode=payload.ai_execution_mode,
+        recent_turns=[{"role": turn.role, "content": turn.content[:600]} for turn in reversed(recent)],
     )
 
     db.add(
@@ -59,7 +67,7 @@ async def chat_with_agronexa(
             user_id=current_user.id,
             session_id=payload.session_id,
             role="user",
-            language=result["language"],
+            language=payload.language if payload.language in SUPPORTED_LANGUAGES else "en",
             content=payload.message,
         )
     )
@@ -72,6 +80,7 @@ async def chat_with_agronexa(
             content=result["reply"],
             tools_used=json.dumps(result["tools_used"]),
             source_refs=json.dumps(result["knowledge_sources"]),
+            provider=result["provider"],
         )
     )
     db.commit()
@@ -89,7 +98,7 @@ def get_chat_history(
     rows = (
         db.query(AIConversation)
         .filter(AIConversation.session_id == session_id, AIConversation.user_id == current_user.id)
-        .order_by(AIConversation.created_at.asc(), AIConversation.id.asc())
+        .order_by(AIConversation.id.desc())
         .limit(limit)
         .all()
     )
@@ -98,10 +107,11 @@ def get_chat_history(
             "id": r.id,
             "role": r.role,
             "language": r.language,
+            "provider": r.provider,
             "content": r.content,
             "tools_used": json.loads(r.tools_used) if r.tools_used else [],
             "knowledge_sources": json.loads(r.source_refs) if r.source_refs else [],
             "created_at": r.created_at,
         }
-        for r in rows
+        for r in reversed(rows)
     ]

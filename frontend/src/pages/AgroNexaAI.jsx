@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { chatWithAgroNexa, fetchAIChatHistory, getErrorMessage } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
+import { createVoiceConversation } from '../utils/voiceConversation'
 import { getSavedUserLocation } from '../utils/location'
 
 const LANGUAGES = [
@@ -33,7 +34,7 @@ export default function AgroNexaAI() {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [language, setLanguage] = useState('en')
-  const [voiceState, setVoiceState] = useState('idle') // idle | listening | thinking | speaking
+  const [voiceState, setVoiceState] = useState('idle')
   const [continuous, setContinuous] = useState(false)
   const [wakeWordMode, setWakeWordMode] = useState(false)
   const [speechRate, setSpeechRate] = useState(1.0)
@@ -41,7 +42,11 @@ export default function AgroNexaAI() {
   const [pendingReminder, setPendingReminder] = useState('')
   const [error, setError] = useState('')
 
-  const recognitionRef = useRef(null)
+  const [transcript, setTranscript] = useState('')
+  const [voiceError, setVoiceError] = useState('')
+  const controller = useRef(null)
+  const askRef = useRef(null)
+  const requestActive = useRef(false)
   const chatEndRef = useRef(null)
 
   const SpeechRecognition =
@@ -50,155 +55,114 @@ export default function AgroNexaAI() {
   const speechOutputSupported = typeof window !== 'undefined' && Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined'
 
   useEffect(() => {
-    fetchAIChatHistory('default', 30)
-      .then((rows) => setMessages(Array.isArray(rows) ? rows.map(row => ({ ...row, knowledge_sources: row.knowledge_sources || [] })) : []))
-      .catch(() => {})
+    let active = true
+    fetchAIChatHistory('default', 30).then(rows => {
+      if (active && Array.isArray(rows)) setMessages(previous => [...rows, ...previous])
+    }).catch(() => {})
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, voiceState])
+  }, [messages])
 
-  useEffect(() => () => {
-    recognitionRef.current?.stop()
-    window.speechSynthesis?.cancel()
+  useEffect(() => {
+    controller.current = createVoiceConversation(window, {
+      state: setVoiceState,
+      transcript: setTranscript,
+      error: setVoiceError,
+      ask: (question, isActive) => askRef.current(question, false, isActive),
+      describeError: getErrorMessage,
+    })
+    return () => {
+      requestActive.current?.abort()
+      controller.current.stop()
+    }
   }, [])
 
-  const stopSpeaking = () => {
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel()
-    }
-    if (voiceState === 'speaking') setVoiceState('idle')
-  }
-
-  const speakText = (text, speechCode) => {
-    if (!autoSpeak || !speechOutputSupported) {
-      setVoiceState('idle')
-      return
-    }
-    window.speechSynthesis.cancel()
-    const utter = new SpeechSynthesisUtterance(text)
-    utter.lang = speechCode
-    utter.rate = speechRate
-    const matchingVoice = window.speechSynthesis.getVoices().find((voice) => voice.lang.toLowerCase() === speechCode.toLowerCase())
-    if (matchingVoice) utter.voice = matchingVoice
-    utter.onstart = () => setVoiceState('speaking')
-    utter.onend = () => {
-      setVoiceState('idle')
-      if (continuous && speechSupported) startListening()
-    }
-    utter.onerror = () => setVoiceState('idle')
-    window.speechSynthesis.speak(utter)
-  }
-
-  const sendMessage = async (textToSend, confirmReminder = false) => {
-    const trimmed = (textToSend || '').trim()
-    if (!trimmed) return
+  async function ask(text, confirmReminder, isActive = () => true) {
+    if (requestActive.current) throw new Error('A question is already processing.')
+    const request = new AbortController()
+    requestActive.current = request
     setError('')
-    stopSpeaking()
-
     if (!confirmReminder) {
-      setMessages((prev) => [...prev, { role: 'user', content: trimmed, language }])
+      setMessages(previous => [...previous, { role: 'user', content: text, language }])
       setInput('')
     }
 
-    setVoiceState('thinking')
-    const loc = getSavedUserLocation()
-    const aiMode = localStorage.getItem('agronexa_ai_mode') || 'hybrid'
-
     try {
-      const res = await chatWithAgroNexa({
-        message: trimmed,
+      const location = getSavedUserLocation()
+      const result = await chatWithAgroNexa({
+        message: text,
         session_id: 'default',
         language,
-        city: loc?.city || undefined,
-        lat: loc?.lat ?? undefined,
-        lon: loc?.lon ?? undefined,
+        city: location?.city || undefined,
+        lat: location?.lat ?? undefined,
+        lon: location?.lon ?? undefined,
         confirm_reminder: confirmReminder,
-        ai_execution_mode: aiMode,
-      })
-
-      setMessages((prev) => [
-        ...prev,
-        {
+        ai_execution_mode: localStorage.getItem('agronexa_ai_mode') || 'hybrid',
+      }, request.signal)
+      if (isActive() && !request.signal.aborted) {
+        setMessages(previous => [...previous, {
           role: 'assistant',
-          content: res.reply,
-          language: res.language,
-          tools_used: res.tools_used,
-          knowledge_sources: res.knowledge_sources,
-          provider: res.provider,
-        },
-      ])
-
-      if (res.requires_reminder_confirmation && !confirmReminder) {
-        setPendingReminder(trimmed)
-      } else {
-        setPendingReminder('')
+          content: result.reply,
+          language: result.language,
+          speech_code: result.speech_code,
+          tools_used: result.tools_used,
+          knowledge_sources: result.knowledge_sources,
+          provider: result.provider,
+        }])
+        setPendingReminder(result.requires_reminder_confirmation && !confirmReminder ? text : '')
       }
-
-      if (autoSpeak && speechOutputSupported) {
-        speakText(res.reply, res.speech_code)
-      } else {
-        setVoiceState('idle')
-        if (continuous && speechSupported) window.setTimeout(startListening, 250)
-      }
-    } catch (err) {
-      setError(getErrorMessage(err))
-      setVoiceState('idle')
+      return result
+    } finally {
+      if (requestActive.current === request) requestActive.current = null
     }
   }
 
-  const startListening = () => {
-    if (!SpeechRecognition) {
-      setError('Browser Speech Recognition is unavailable in this browser. Use text chat below.')
-      return
-    }
-    stopSpeaking()
-    setError('')
+  askRef.current = ask
 
-    const recognition = new SpeechRecognition()
-    const langObj = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0]
-    recognition.lang = langObj.speech
-    recognition.interimResults = false
-    recognition.continuous = false
-
-    recognition.onstart = () => setVoiceState('listening')
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || ''
-      if (!transcript) return
-      if (wakeWordMode) {
-        const lower = transcript.toLowerCase()
-        if (!lower.includes('hey agronexa') && !lower.includes('agronexa')) {
-          setVoiceState('idle')
-          return
-        }
-      }
-      const cleaned = transcript.replace(/hey agronexa/gi, '').trim() || transcript
-      sendMessage(cleaned)
-    }
-    recognition.onerror = (e) => {
-      if (e.error !== 'no-speech') {
-        setError(`Microphone error: ${e.error}. Check browser microphone permissions.`)
-      }
-      setVoiceState('idle')
-    }
-    recognition.onend = () => {
-      setVoiceState((prev) => (prev === 'listening' ? 'idle' : prev))
-    }
-
-    recognitionRef.current = recognition
+  async function sendMessage(value, confirmReminder = false) {
+    const text = value.trim()
+    if (!text || requestActive.current) return
+    controller.current.stop()
+    setVoiceError('')
+    setVoiceState('processing')
     try {
-      recognition.start()
-    } catch {
-      setVoiceState('idle')
-      setError('Could not start the microphone. Try again and check browser microphone permissions.')
+      const result = await ask(text, confirmReminder)
+      if (autoSpeak && speechOutputSupported) controller.current.play(result.reply, result.speech_code, speechRate)
+      else setVoiceState('idle')
+    } catch (err) {
+      if (err.code === 'ERR_CANCELED') return
+      setError(getErrorMessage(err))
+      setVoiceState('error')
     }
   }
 
-  const stopListening = () => {
-    recognitionRef.current?.stop()
-    setVoiceState('idle')
+  function startListening() {
+    if (requestActive.current) return
+    setVoiceError('')
+    setError('')
+    controller.current.start({
+      language: LANGUAGES.find(item => item.code === language).speech,
+      continuous,
+      autoSpeak,
+      requirePhrase: wakeWordMode,
+      rate: speechRate,
+    })
   }
+
+  function stopVoice() {
+    controller.current.stop()
+    requestActive.current?.abort()
+    requestActive.current = null
+    setVoiceError('')
+  }
+
+  const listening = voiceState === 'listening' || voiceState === 'starting'
+  const processing = voiceState === 'processing'
+  const speaking = voiceState === 'speaking'
+  const busy = processing || listening
 
   return (
     <div className="space-y-6">
@@ -219,7 +183,8 @@ export default function AgroNexaAI() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
+            onChange={(e) => { stopVoice(); setLanguage(e.target.value) }}
+            disabled={busy}
             aria-label="Assistant language"
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
@@ -232,11 +197,11 @@ export default function AgroNexaAI() {
 
           <button
             type="button"
-            onClick={() => setAutoSpeak((v) => !v)}
-            disabled={!speechOutputSupported}
+            onClick={() => { stopVoice(); setAutoSpeak(v => !v) }}
+            disabled={!speechOutputSupported || processing}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
               autoSpeak
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                ? 'border-stone-300 bg-stone-100 text-stone-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
                 : 'border-slate-300 bg-white text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
             }`}
           >
@@ -252,109 +217,49 @@ export default function AgroNexaAI() {
         </div>
       )}
 
-      {/* Voice Control Bar & Waveform */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={voiceState === 'listening' ? stopListening : startListening}
-              disabled={!speechSupported}
-              className={`flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-md transition ${
-                voiceState === 'listening'
-                  ? 'animate-pulse bg-rose-600 hover:bg-rose-700'
-                  : 'bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50'
-              }`}
-              aria-label={voiceState === 'listening' ? 'Stop microphone' : 'Start speaking'}
-            >
-              {voiceState === 'listening' ? <MicOff size={24} /> : <Mic size={24} />}
-            </button>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-slate-900 dark:text-white">
-                  {voiceState === 'listening'
-                    ? 'Listening...'
-                    : voiceState === 'thinking'
-                      ? 'Thinking & checking tools...'
-                      : voiceState === 'speaking'
-                        ? 'Speaking response...'
-                        : speechSupported
-                          ? 'Tap microphone to speak'
-                          : 'Speech API unavailable — use text chat'}
-                </span>
-              </div>
-
-              {/* Animated waveform bars */}
-              <div className="mt-2 flex h-5 items-end gap-1">
-                {[1, 2, 3, 4, 5, 6, 7].map((bar) => (
-                  <span
-                    key={bar}
-                    className={`w-1.5 rounded-full transition-all ${
-                      voiceState === 'listening' || voiceState === 'speaking'
-                        ? 'animate-bounce bg-emerald-600'
-                        : 'h-1.5 bg-slate-300 dark:bg-zinc-700'
-                    }`}
-                    style={{
-                      height:
-                        voiceState === 'listening' || voiceState === 'speaking'
-                          ? `${8 + ((bar * 7) % 14)}px`
-                          : '6px',
-                      animationDelay: `${bar * 80}ms`,
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label className="flex items-center gap-1.5 text-slate-600 dark:text-zinc-300">
-              <input
-                type="checkbox"
-                checked={continuous}
-                onChange={(e) => setContinuous(e.target.checked)}
-                disabled={!speechSupported}
-              />
-              Continue listening after replies
-            </label>
-
-            <label className="flex items-center gap-1.5 text-slate-600 dark:text-zinc-300">
-              <input
-                type="checkbox"
-                checked={wakeWordMode}
-                onChange={(e) => setWakeWordMode(e.target.checked)}
-                disabled={!speechSupported}
-              />
-              Require &ldquo;Hey AgroNexa&rdquo; in command
-            </label>
-
-            <label className="flex items-center gap-2 text-slate-600 dark:text-zinc-300">
-              <span>Speed: {speechRate.toFixed(1)}x</span>
-              <input
-                type="range"
-                min="0.7"
-                max="1.4"
-                step="0.1"
-                value={speechRate}
-                onChange={(e) => setSpeechRate(Number(e.target.value))}
-                className="w-20"
-              />
-            </label>
-
-            {voiceState === 'speaking' && (
-              <button
-                type="button"
-                onClick={stopSpeaking}
-                className="rounded-lg bg-rose-100 px-2.5 py-1 font-semibold text-rose-800 dark:bg-rose-900/40 dark:text-rose-200"
-              >
-                Interrupt
-              </button>
-            )}
-          </div>
-          {wakeWordMode && <p className="mt-2 text-xs text-slate-500 dark:text-zinc-400">The microphone listens only after you tap it; this is not background wake-word listening.</p>}
+      <section aria-label="Voice Assistant" className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 text-stone-800 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={listening ? stopVoice : startListening}
+            disabled={!speechSupported || processing}
+            className="inline-flex items-center gap-2 rounded-xl bg-stone-200 px-4 py-3 font-semibold disabled:opacity-60 dark:bg-zinc-700"
+          >
+            {listening ? <MicOff size={20} /> : <Mic size={20} />}
+            {listening ? 'Stop listening' : speaking ? 'Interrupt and ask' : 'Start listening'}
+          </button>
+          {speaking && <button type="button" onClick={stopVoice} className="rounded-lg border border-stone-400 px-3 py-2">Stop audio</button>}
+          {processing && <button type="button" onClick={stopVoice} className="rounded-lg border border-stone-400 px-3 py-2">Stop conversation</button>}
+          {continuous && !listening && !processing && !speaking && (
+            <button type="button" onClick={() => { stopVoice(); setContinuous(false) }} className="rounded-lg border border-stone-400 px-3 py-2">End repeat listening</button>
+          )}
+          <p role="status" className="text-sm">
+            {{ starting: 'Waiting for microphone…', listening: 'Listening…', processing: 'Processing…', speaking: 'Speaking…', error: 'Voice or chat interrupted', idle: 'Ready' }[voiceState]}
+          </p>
         </div>
-      </div>
+        {voiceError && <p role="alert" className="text-sm">{voiceError}</p>}
+        <div className="rounded-lg border border-stone-200 p-3 dark:border-zinc-700">
+          <p className="text-sm font-semibold">Live transcript</p>
+          <p className="mt-1 break-words text-sm text-stone-600 dark:text-zinc-300">{transcript || 'Your spoken question will appear here.'}</p>
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={continuous} disabled={!speechSupported || !speechOutputSupported || !autoSpeak || processing}
+              onChange={event => { stopVoice(); setContinuous(event.target.checked) }} />
+            Listen again after each spoken reply
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={wakeWordMode} disabled={!speechSupported || busy || speaking}
+              onChange={event => setWakeWordMode(event.target.checked)} />
+            Require “Hey AgroNexa”
+          </label>
+          <label className="flex items-center gap-2">Speech speed
+            <input type="range" min="0.7" max="1.4" step="0.1" value={speechRate} disabled={busy || speaking}
+              onChange={event => setSpeechRate(Number(event.target.value))} />
+          </label>
+        </div>
+        <p className="text-xs text-stone-600 dark:text-zinc-300">Listening starts when you press the microphone. With repeat listening enabled, Stop audio or Stop listening ends the voice session. Your browser may send audio to its speech service. AgroNexa receives and saves the recognized text.</p>
+      </section>
 
       {/* Conversation Window */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -364,6 +269,7 @@ export default function AgroNexaAI() {
               key={p}
               type="button"
               onClick={() => sendMessage(p)}
+              disabled={busy}
               className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
             >
               {p}
@@ -383,11 +289,22 @@ export default function AgroNexaAI() {
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-emerald-700 text-white'
+                      ? 'bg-stone-200 text-stone-800 dark:bg-zinc-800 dark:text-zinc-100'
                       : 'border border-slate-200 bg-white text-slate-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
                   }`}
                 >
                   <p>{m.content}</p>
+                  {m.role === 'assistant' && (
+                    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-zinc-300">
+                      {m.provider && <span>{m.provider === 'Grounded Local Tool Engine' ? 'Local fallback · English' : m.provider}</span>}
+                      {speechOutputSupported && (
+                        <button type="button" disabled={busy} className="underline underline-offset-4"
+                          onClick={() => speaking ? stopVoice() : controller.current.play(m.content, m.speech_code || LANGUAGES.find(item => item.code === m.language)?.speech || 'en-IN', speechRate)}>
+                          {speaking ? 'Stop audio' : 'Read aloud'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {m.tools_used?.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {m.tools_used.map((t) => (
@@ -421,6 +338,7 @@ export default function AgroNexaAI() {
             <button
               type="button"
               onClick={() => sendMessage(pendingReminder, true)}
+              disabled={busy}
               className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800"
             >
               <CheckCircle2 size={14} />
@@ -440,12 +358,13 @@ export default function AgroNexaAI() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            aria-label="Agricultural question"
             placeholder="Type your agricultural question..."
-            className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
           />
           <button
             type="submit"
-            disabled={!input.trim() || voiceState === 'thinking'}
+            disabled={!input.trim() || busy}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
           >
             <Send size={16} />

@@ -59,7 +59,7 @@ def _apply_safe_sqlite_migrations() -> None:
         "soil_reports": {"user_id": "INTEGER"},
         "irrigation_records": {"user_id": "INTEGER"},
         "notifications": {"user_id": "INTEGER"},
-        "ai_conversations": {"user_id": "INTEGER", "source_refs": "TEXT"},
+        "ai_conversations": {"user_id": "INTEGER", "source_refs": "TEXT", "provider": "VARCHAR(100)"},
     }
 
     inspector = inspect(engine)

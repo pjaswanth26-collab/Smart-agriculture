@@ -241,6 +241,7 @@ class AIConversation(Base):
     content = Column(Text, nullable=False)
     tools_used = Column(Text, nullable=True)
     source_refs = Column(Text, nullable=True)
+    provider = Column(String(100), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 

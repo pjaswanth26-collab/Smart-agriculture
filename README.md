@@ -82,6 +82,14 @@ Report sections distinguish visible symptoms from possible diseases, pests, and 
 
 ## Data and accounts
 
+### Voice Assistant
+
+Open **AI Assistant** after signing in. Choose a language and select **Start listening**. The browser may ask for microphone permission. Say “How can I prevent pests on my crops?” and watch the transcript. The assistant sends the recognized text to the existing authenticated chat API, displays the reply and reads it using a matching browser or system voice. **Interrupt and ask** stops playback and starts a new question. **Listen again after each spoken reply** starts a new listening turn only after playback finishes. You can stop from the voice panel or continue by typing.
+
+Supported input and output languages depend on the browser’s speech services and installed voices. Try English first, then select Kannada, Telugu, Hindi, or Tamil if supported. The built-in fallback replies in English and is labeled in chat. AgroNexa stores chat text by account and does not receive raw microphone recordings. The browser may send audio to its own speech service. Use HTTPS or localhost for microphone access.
+
+Run `npm test` from `frontend/` for mocked speech API checks. To verify real audio on a device, use a browser with speech recognition, allow the microphone, say the example question, and confirm that the transcript appears and the answer is audible. Repeat with the same device’s supported languages and test denying microphone permission. Automated tests do not verify real audio, device compatibility, or live AI credentials.
+
 - SQLite database: `backend/agronexa.db` (created when the API starts).
 - Back up this file before moving or replacing a local database.
 - Farm, crop, report, notification, and chat-history API routes require a signed-in account and are scoped to that account.

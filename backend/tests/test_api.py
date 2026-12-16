@@ -382,3 +382,64 @@ def test_plant_doctor_provider_failure_and_uncertainty(monkeypatch):
     output = io.BytesIO()
     image.save(output, "JPEG")
     assert client.post("/api/plant-doctor/analyze", files=[plant_upload(output.getvalue())]).status_code == 400
+
+
+def test_ai_chat_uses_only_owner_history_and_preserves_reply_provider(monkeypatch):
+    from app.services import ai_assistant
+
+    captured = []
+
+    async def fake_provider(**kwargs):
+        captured.append(kwargs)
+        return {"reply": "Check your farm records.", "provider": "Test provider"}
+
+    monkeypatch.setattr(ai_assistant, "_call_configured_llm", fake_provider)
+    payload = {"session_id": "voice-test", "message": "Private crop question"}
+    assert other_client.post("/api/ai/chat", json=payload).status_code == 200
+    assert client.post("/api/ai/chat", json={**payload, "message": "Tell me about my farms"}).status_code == 200
+    followup = client.post("/api/ai/chat", json={**payload, "message": "What about the soil?"})
+    assert followup.status_code == 200
+    assert followup.json()["provider"] == "Test provider"
+    previous = captured[-1]["recent_turns"]
+    assert any(turn["content"] == "Tell me about my farms" for turn in previous)
+    assert all(turn["content"] != "Private crop question" for turn in previous)
+    history = client.get("/api/ai/history", params={"session_id": "voice-test", "limit": 2})
+    assert history.json()[0]["content"] == "What about the soil?"
+    assert history.json()[1]["provider"] == "Test provider"
+    assert client.post("/api/ai/chat", json=payload, headers={"Authorization": ""}).status_code == 401
+
+
+def test_ai_chat_falls_back_to_english_voice_when_provider_unavailable(monkeypatch):
+    for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "OLLAMA_BASE_URL"):
+        monkeypatch.delenv(key, raising=False)
+    response = client.post("/api/ai/chat", json={
+        "session_id": "voice-fallback", "message": "pest prevention", "language": "kn",
+    })
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["provider"] == "Grounded Local Tool Engine"
+    assert result["speech_code"] == "en-IN"
+    assert "Inspect leaf undersides" in result["reply"]
+    history = client.get("/api/ai/history", params={"session_id": "voice-fallback"}).json()
+    assert [turn["language"] for turn in history] == ["kn", "en"]
+
+
+def test_ai_chat_provider_http_failure_returns_local_reply(monkeypatch):
+    import httpx
+    from app.services import ai_assistant
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    real_client = httpx.AsyncClient
+
+    def unavailable(request):
+        assert request.headers["x-goog-api-key"] == "test-key"
+        return httpx.Response(503)
+
+    monkeypatch.setattr(ai_assistant.httpx, "AsyncClient", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(unavailable), **kwargs
+    ))
+    result = client.post("/api/ai/chat", json={"message": "How do I manage pests?", "session_id": "voice-provider-failure"})
+    assert result.status_code == 200
+    assert result.json()["provider"] == "Grounded Local Tool Engine"

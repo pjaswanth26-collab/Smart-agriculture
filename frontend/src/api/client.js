@@ -174,8 +174,8 @@ export const addPlantFollowup = async (reportId, payload) =>
   (await apiClient.post(`/api/plant-doctor/reports/${reportId}/followup`, payload)).data
 
 // AgroNexa 3.0 — Voice & Chat AI Assistant
-export const chatWithAgroNexa = async (payload) =>
-  (await apiClient.post('/api/ai/chat', payload, { timeout: 25000 })).data
+export const chatWithAgroNexa = async (payload, signal) =>
+  (await apiClient.post('/api/ai/chat', payload, { timeout: 55000, signal })).data
 
 export const fetchAIChatHistory = async (sessionId = 'default', limit = 30) =>
   cachedRead('/api/ai/history', { session_id: sessionId, limit })

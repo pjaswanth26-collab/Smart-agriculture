@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createVoiceConversation } from '../src/utils/voiceConversation.js'
+
+const options = { language: 'en-IN', autoSpeak: true, continuous: false, rate: 1 }
+
+function fixture() {
+  const engines = []
+  const spoken = []
+  const questions = []
+  const states = []
+  const errors = []
+  const transcripts = []
+  class Recognition {
+    constructor() { engines.push(this) }
+    start() { this.onstart() }
+    stop() {}
+    abort() { this.onend?.() }
+  }
+  const browser = {
+    SpeechRecognition: Recognition,
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
+    speechSynthesis: {
+      getVoices: () => [{ lang: 'en-IN' }],
+      speak: utterance => { spoken.push(utterance); utterance.onstart() },
+      cancel: () => spoken.at(-1)?.onend?.(),
+    },
+  }
+  const callbacks = {
+    state: value => states.push(value),
+    error: value => errors.push(value),
+    transcript: value => transcripts.push(value),
+    ask: async question => {
+      questions.push(question)
+      return { reply: 'Check the soil moisture.', speech_code: 'en-IN' }
+    },
+    describeError: error => error.message,
+  }
+  return { browser, callbacks, engines, states, errors, spoken, transcripts, questions }
+}
+
+function result(text, isFinal) {
+  return { results: [Object.assign([{ transcript: text }], { isFinal })] }
+}
+
+test('shows interim text and waits for recognition to end before asking and speaking', async () => {
+  const f = fixture()
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  voice.start(options)
+  const mic = f.engines[0]
+  mic.onresult(result('Should I', false))
+  assert.equal(f.transcripts.at(-1), 'Should I')
+  mic.onresult(result('Should I irrigate?', true))
+  assert.deepEqual(f.questions, [])
+  assert.deepEqual(f.spoken, [])
+  await mic.onend()
+  assert.deepEqual(f.questions, ['Should I irrigate?'])
+  assert.equal(f.spoken[0].text, 'Check the soil moisture.')
+  assert.deepEqual(f.states.slice(-3), ['listening', 'processing', 'speaking'])
+  f.spoken[0].onend()
+  assert.equal(f.states.at(-1), 'idle')
+})
+
+test('handles denied microphone permission and unavailable language voices', async () => {
+  const f = fixture()
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  voice.start(options)
+  f.engines[0].onerror({ error: 'not-allowed' })
+  assert.match(f.errors.at(-1), /access was denied/)
+  assert.equal(f.states.at(-1), 'error')
+  voice.play('Reply', 'kn-IN', 1)
+  assert.match(f.errors.at(-1), /voice for this reply language/)
+  assert.equal(f.spoken.length, 0)
+})
+
+test('continuous listening resumes after audio and interruption suppresses further resume', async () => {
+  const f = fixture()
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  voice.start({ ...options, continuous: true })
+  f.engines[0].onresult(result('Will it rain?', true))
+  await f.engines[0].onend()
+  assert.equal(f.engines.length, 1)
+  f.spoken[0].onend()
+  await new Promise(resolve => setTimeout(resolve, 350))
+  assert.equal(f.engines.length, 2)
+  f.engines[1].onresult(result('And tomorrow?', true))
+  await f.engines[1].onend()
+  voice.stop()
+  await new Promise(resolve => setTimeout(resolve, 350))
+  assert.equal(f.engines.length, 2)
+  voice.start(options)
+  assert.equal(f.engines.length, 3)
+  voice.stop()
+})
+
+test('network failure stops a voice turn and keeps the text alternative available', async () => {
+  const f = fixture()
+  f.callbacks.ask = async () => { throw new Error('Network unavailable') }
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  voice.start(options)
+  f.engines[0].onresult(result('How is my crop?', true))
+  await f.engines[0].onend()
+  assert.equal(f.errors.at(-1), 'Network unavailable')
+  assert.equal(f.spoken.length, 0)
+  assert.equal(f.states.at(-1), 'error')
+})
+
+test('unsupported recognition reports the text alternative without requesting a microphone', () => {
+  const f = fixture()
+  delete f.browser.SpeechRecognition
+  createVoiceConversation(f.browser, f.callbacks).start(options)
+  assert.match(f.errors.at(-1), /unavailable.*Type your question/)
+  assert.deepEqual(f.engines, [])
+})

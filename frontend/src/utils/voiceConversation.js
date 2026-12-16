@@ -1,0 +1,166 @@
+const recognitionErrors = {
+  'not-allowed': 'Microphone access was denied. Allow it in the browser’s site settings, or type your question.',
+  'service-not-allowed': 'This browser blocked its speech recognition service. You can type your question.',
+  'audio-capture': 'No usable microphone was found. Check your input device or type your question.',
+  'language-not-supported': 'Speech recognition does not support this language here. Choose another language or type.',
+  'network': 'The browser’s speech service could not connect. Try again or type your question.',
+  'no-speech': 'No speech was detected. Start listening again or type your question.',
+}
+
+export function createVoiceConversation(browser, callbacks) {
+  const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
+  const synthesis = browser.speechSynthesis
+  let recognition = null
+  let closing = null
+  let playback = null
+  let audioTimer = null
+  let resumeTimer = null
+  let permissionTimer = null
+  let session = 0
+  let continuous = false
+
+  function stop() {
+    session += 1
+    continuous = false
+    clearTimeout(audioTimer)
+    clearTimeout(resumeTimer)
+    clearTimeout(permissionTimer)
+    if (recognition) {
+      const engine = recognition
+      recognition = null
+      closing = engine
+      engine.onstart = engine.onresult = engine.onerror = null
+      engine.onend = () => { if (closing === engine) closing = null }
+      try { engine.abort() } catch { closing = null }
+    }
+    if (playback) {
+      playback = null
+      synthesis.cancel()
+    }
+    callbacks.state('idle')
+  }
+
+  function fail(message) {
+    stop()
+    callbacks.error(message)
+    callbacks.state('error')
+  }
+
+  function speak(reply, language, rate, resume) {
+    if (recognition || closing) return fail('The microphone is still closing. Try audio playback again in a moment.')
+    if (!synthesis || !browser.SpeechSynthesisUtterance) {
+      fail('Spoken replies are unavailable in this browser. The answer is available in chat.')
+      return
+    }
+    const lang = language.toLowerCase()
+    const voices = synthesis.getVoices()
+    const voice = voices.find(item => item.lang.toLowerCase() === lang)
+      || voices.find(item => item.lang.toLowerCase().split('-')[0] === lang.split('-')[0])
+    if (!voice && (voices.length || lang.split('-')[0] !== 'en')) {
+      fail('A voice for this reply language is unavailable. Read the answer in chat or install a matching system voice.')
+      return
+    }
+    const utterance = new browser.SpeechSynthesisUtterance(reply)
+    if (voice) utterance.voice = voice
+    utterance.lang = language
+    utterance.rate = rate
+    playback = utterance
+    callbacks.state('speaking')
+    audioTimer = setTimeout(() => fail('Audio playback did not start. The answer is available in chat.'), 6000)
+    utterance.onstart = () => {
+      if (playback !== utterance) return
+      clearTimeout(audioTimer)
+      audioTimer = setTimeout(() => fail('Audio playback stalled. The answer is available in chat.'), 120000)
+    }
+    utterance.onend = () => {
+      if (playback !== utterance) return
+      clearTimeout(audioTimer)
+      playback = null
+      callbacks.state('idle')
+      if (continuous && resume) resumeTimer = setTimeout(resume, 300)
+    }
+    utterance.onerror = () => {
+      if (playback === utterance) fail('The selected voice could not play this reply. The answer is available in chat.')
+    }
+    try { synthesis.speak(utterance) } catch { utterance.onerror() }
+  }
+
+  function listen(options) {
+    if (!Recognition) return fail('Speech recognition is unavailable here. Type your question or use keyboard dictation.')
+    if (closing) return fail('The microphone is still closing. Try again in a moment.')
+    if (recognition || playback) return
+    const active = session
+    let engine
+    try {
+      engine = new Recognition()
+      engine.lang = options.language
+      engine.interimResults = true
+      engine.continuous = false
+      recognition = engine
+    } catch {
+      return fail('The speech engine could not initialize. You can type your question.')
+    }
+    let final = ''
+    callbacks.transcript('')
+    callbacks.state('starting')
+    permissionTimer = setTimeout(() => fail('The microphone did not start. Check site permissions or type your question.'), 20000)
+    engine.onstart = () => {
+      if (recognition !== engine) return
+      clearTimeout(permissionTimer)
+      permissionTimer = setTimeout(() => fail('Listening timed out. Start again or type your question.'), 45000)
+      callbacks.state('listening')
+    }
+    engine.onresult = event => {
+      if (recognition !== engine) return
+      const results = Array.from(event.results)
+      final = results.filter(result => result.isFinal).map(result => result[0].transcript).join(' ').trim()
+      callbacks.transcript(results.map(result => result[0].transcript).join(' ').trim())
+      if (final) {
+        try { engine.stop() } catch { /* A browser may already be ending this turn. */ }
+      }
+    }
+    engine.onerror = event => {
+      if (recognition === engine) fail(recognitionErrors[event.error] || 'Speech recognition stopped. Try again or type your question.')
+    }
+    engine.onend = async () => {
+      if (recognition !== engine) return
+      recognition = null
+      clearTimeout(permissionTimer)
+      if (!final) return fail(recognitionErrors['no-speech'])
+      if (options.requirePhrase && !/\b(?:hey\s+)?agronexa\b/i.test(final)) {
+        return fail('Say “Hey AgroNexa” with your question, or turn off the command phrase.')
+      }
+      const question = options.requirePhrase ? final.replace(/\b(?:hey\s+)?agronexa\b/i, '').trim() : final
+      if (!question) return fail('Say your question after the command phrase.')
+      callbacks.state('processing')
+      try {
+        const reply = await callbacks.ask(question, () => session === active)
+        if (active !== session) return
+        if (options.autoSpeak) speak(reply.reply, reply.speech_code, options.rate, () => listen(options))
+        else {
+          continuous = false
+          callbacks.state('idle')
+        }
+      } catch (error) {
+        if (active === session) fail(callbacks.describeError(error))
+      }
+    }
+    try { engine.start() } catch {
+      recognition = null
+      fail('Could not start the microphone. Check site permissions or type your question.')
+    }
+  }
+
+  return {
+    start(options) {
+      stop()
+      continuous = options.continuous && options.autoSpeak
+      listen(options)
+    },
+    stop,
+    play(reply, language, rate) {
+      stop()
+      speak(reply, language, rate)
+    },
+  }
+}
