@@ -26,3 +26,37 @@ input[type='range'] {
     color: #000000 !important;
   }
 }
+
+
+.form-control-contrast {
+  --field-text: #1f2937;
+  --field-background: #ffffff;
+  --field-placeholder: #4b5563;
+  color-scheme: light;
+  color: var(--field-text);
+  background-color: var(--field-background);
+}
+
+.dark .form-control-contrast {
+  --field-text: #f9fafb;
+  --field-background: #1f2937;
+  --field-placeholder: #d1d5db;
+  color-scheme: dark;
+}
+
+.form-control-contrast option {
+  color: var(--field-text);
+  background-color: var(--field-background);
+}
+
+.form-control-contrast option[value=''],
+.form-control-contrast::placeholder {
+  color: var(--field-placeholder);
+  opacity: 1;
+}
+
+.form-control-contrast:focus {
+  border-color: #059669;
+  outline: 2px solid #059669;
+  outline-offset: 1px;
+}

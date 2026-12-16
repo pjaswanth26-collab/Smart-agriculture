@@ -141,7 +141,7 @@ export default function CropManagement() {
               <select
                 value={form.farm_id}
                 onChange={(e) => setForm({ ...form, farm_id: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               >
                 {farms.length === 0 ? (
                   <option value="">No farms registered yet</option>
@@ -163,7 +163,7 @@ export default function CropManagement() {
                 value={form.crop_name}
                 onChange={(e) => setForm({ ...form, crop_name: e.target.value })}
                 placeholder="e.g., Rice, Wheat, Chickpea"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
               {formErrors.crop_name && <p className="mt-1 text-xs text-rose-600">{formErrors.crop_name}</p>}
             </div>
@@ -174,7 +174,7 @@ export default function CropManagement() {
                 <select
                   value={form.season}
                   onChange={(e) => setForm({ ...form, season: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
                 >
                   {SEASONS.map((s) => (
                     <option key={s} value={s}>
@@ -189,7 +189,7 @@ export default function CropManagement() {
                 <select
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
                 >
                   {STATUSES.map((st) => (
                     <option key={st} value={st}>
@@ -209,7 +209,7 @@ export default function CropManagement() {
                 value={form.cultivated_area}
                 onChange={(e) => setForm({ ...form, cultivated_area: e.target.value })}
                 placeholder="2.5"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
               {formErrors.cultivated_area && (
                 <p className="mt-1 text-xs text-rose-600">{formErrors.cultivated_area}</p>
@@ -237,7 +237,7 @@ export default function CropManagement() {
               <select
                 value={seasonFilter}
                 onChange={(e) => setSeasonFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               >
                 <option value="">All Seasons</option>
                 {SEASONS.map((s) => (
@@ -254,7 +254,7 @@ export default function CropManagement() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search crop or farm..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm form-control-contrast"
                 />
               </div>
             </div>

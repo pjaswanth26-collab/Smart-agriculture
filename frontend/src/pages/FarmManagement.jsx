@@ -137,7 +137,7 @@ export default function FarmManagement() {
                 value={form.farmer_name}
                 onChange={(e) => setForm({ ...form, farmer_name: e.target.value })}
                 placeholder="e.g., Ramesh Kulkarni"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
               {formErrors.farmer_name && <p className="mt-1 text-xs text-rose-600">{formErrors.farmer_name}</p>}
             </div>
@@ -149,7 +149,7 @@ export default function FarmManagement() {
                 value={form.farm_name}
                 onChange={(e) => setForm({ ...form, farm_name: e.target.value })}
                 placeholder="e.g., Sahyadri Plot A"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
               {formErrors.farm_name && <p className="mt-1 text-xs text-rose-600">{formErrors.farm_name}</p>}
             </div>
@@ -161,7 +161,7 @@ export default function FarmManagement() {
                 value={form.location}
                 onChange={(e) => setForm({ ...form, location: e.target.value })}
                 placeholder="e.g., Baramati, Pune"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
               {formErrors.location && <p className="mt-1 text-xs text-rose-600">{formErrors.location}</p>}
             </div>
@@ -176,18 +176,20 @@ export default function FarmManagement() {
                   value={form.area_acres}
                   onChange={(e) => setForm({ ...form, area_acres: e.target.value })}
                   placeholder="4.5"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
                 />
                 {formErrors.area_acres && <p className="mt-1 text-xs text-rose-600">{formErrors.area_acres}</p>}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Soil Type</label>
+                <label htmlFor="farm-soil-type" className="block text-xs font-semibold text-slate-700">Soil Type</label>
                 <select
+                  id="farm-soil-type"
                   value={form.soil_type}
                   onChange={(e) => setForm({ ...form, soil_type: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
                 >
+                  <option value="" disabled>Select soil type</option>
                   {SOIL_TYPES.map((s) => (
                     <option key={s} value={s}>
                       {s}
@@ -221,7 +223,7 @@ export default function FarmManagement() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search farm, farmer, soil..."
-                className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm form-control-contrast"
               />
             </div>
           </div>

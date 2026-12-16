@@ -72,7 +72,7 @@ export default function FertilizerGuidance() {
             <select
               value={form.crop_name}
               onChange={(e) => setForm({ ...form, crop_name: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
             >
               {TARGET_CROPS.map((c) => (
                 <option key={c} value={c}>
@@ -91,7 +91,7 @@ export default function FertilizerGuidance() {
                 max="300"
                 value={form.N}
                 onChange={(e) => setForm({ ...form, N: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
             </div>
 
@@ -103,7 +103,7 @@ export default function FertilizerGuidance() {
                 max="300"
                 value={form.P}
                 onChange={(e) => setForm({ ...form, P: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
             </div>
 
@@ -115,7 +115,7 @@ export default function FertilizerGuidance() {
                 max="350"
                 value={form.K}
                 onChange={(e) => setForm({ ...form, K: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
             </div>
 
@@ -128,7 +128,7 @@ export default function FertilizerGuidance() {
                 step="0.1"
                 value={form.ph}
                 onChange={(e) => setForm({ ...form, ph: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm form-control-contrast"
               />
             </div>
           </div>

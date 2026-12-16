@@ -63,7 +63,7 @@ export default function WeatherIrrigation() {
               value={city}
               onChange={(e) => setCity(e.target.value)}
               placeholder="Enter city or agricultural hub (e.g., Pune, Ludhiana)..."
-              className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm form-control-contrast"
             />
           </div>
           <button
