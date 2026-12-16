@@ -12,6 +12,7 @@ from app.ml.advisory_engine import evaluate_fertilizer_guidance
 from app.ml.crop_predictor import crop_predictor
 from app.ml.disease_detector import disease_detector
 from app.models import RecommendationHistory
+from app.routers.auth import require_current_user
 from app.schemas import (
     CropRecommendationRequest,
     CropRecommendationResponse,
@@ -32,6 +33,7 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 def recommend_crop(
     payload: CropRecommendationRequest,
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> CropRecommendationResponse:
     """Recommend suitable crops from soil NPK, pH, and climate parameters."""
     result = crop_predictor.predict(
@@ -45,6 +47,7 @@ def recommend_crop(
     )
 
     history = RecommendationHistory(
+        user_id=current_user.id,
         module_type="crop",
         input_summary=json.dumps(payload.model_dump()),
         prediction_output=result["recommended_crop"],
@@ -60,6 +63,7 @@ def recommend_crop(
 def fertilizer_guidance(
     payload: FertilizerGuidanceRequest,
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> FertilizerGuidanceResponse:
     """Evaluate soil NPK/pH against crop targets and provide amendment guidance."""
     result = evaluate_fertilizer_guidance(
@@ -71,6 +75,7 @@ def fertilizer_guidance(
     )
 
     history = RecommendationHistory(
+        user_id=current_user.id,
         module_type="fertilizer",
         input_summary=json.dumps(payload.model_dump()),
         prediction_output=result["summary"],
@@ -86,6 +91,7 @@ def fertilizer_guidance(
 async def detect_disease(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> DiseaseDetectionResponse:
     """Analyze an uploaded plant leaf image for preliminary disease screening."""
     filename = file.filename or "upload.jpg"
@@ -119,6 +125,7 @@ async def detect_disease(
         )
 
     history = RecommendationHistory(
+        user_id=current_user.id,
         module_type="disease",
         input_summary=json.dumps({"filename": filename, "size_bytes": len(image_bytes)}),
         prediction_output=result["predicted_class"],
@@ -135,9 +142,10 @@ def get_recommendation_history(
     module_type: Optional[str] = Query(default=None, description="Filter by crop, disease, fertilizer, or irrigation"),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> List[RecommendationHistoryResponse]:
     """Retrieve recent decision-support queries for the dashboard."""
-    query = db.query(RecommendationHistory)
+    query = db.query(RecommendationHistory).filter(RecommendationHistory.user_id == current_user.id)
     if module_type and module_type.strip():
         query = query.filter(RecommendationHistory.module_type == module_type.strip().lower())
     return (

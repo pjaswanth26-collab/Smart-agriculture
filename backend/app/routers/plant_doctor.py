@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import PlantFollowUp, PlantReport, RecommendationHistory
+from app.models import Farm, PlantFollowUp, PlantReport, RecommendationHistory
+from app.routers.auth import require_current_user
 from app.schemas import MANDATORY_DISCLAIMER
 from app.services.plant_doctor import analyze_plant_submission
 
@@ -34,10 +35,13 @@ async def analyze_plant(
     ai_execution_mode: str = Form(default="hybrid"),
     farm_id: Optional[int] = Form(default=None),
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> dict:
     """Validate plant photos (reject non-plant/blurry/corrupt) and generate A-Z report."""
     if not files:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please upload at least one plant photograph.")
+    if farm_id is not None and not db.query(Farm.id).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
 
     files_bytes = []
     for f in files[:5]:
@@ -62,6 +66,7 @@ async def analyze_plant(
     health = result["sections"]["B_health_assessment"]
 
     report_row = PlantReport(
+        user_id=current_user.id,
         farm_id=farm_id,
         plant_name=ident["common_name"],
         scientific_name=ident["scientific_name"],
@@ -77,6 +82,7 @@ async def analyze_plant(
     db.add(report_row)
     db.add(
         RecommendationHistory(
+            user_id=current_user.id,
             module_type="disease",
             input_summary=json.dumps({"plant_part": plant_part, "crop": crop_hint, "images": len(files_bytes)}),
             prediction_output=f"{health['possible_disease']} ({health['status']})",
@@ -96,9 +102,10 @@ async def analyze_plant(
 def list_plant_reports(
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> List[dict]:
     """Retrieve stored Plant Doctor reports and follow-ups."""
-    rows = db.query(PlantReport).order_by(PlantReport.created_at.desc(), PlantReport.id.desc()).limit(limit).all()
+    rows = db.query(PlantReport).filter(PlantReport.user_id == current_user.id).order_by(PlantReport.created_at.desc(), PlantReport.id.desc()).limit(limit).all()
     items = []
     for r in rows:
         followups = [
@@ -134,9 +141,10 @@ def add_plant_followup(
     report_id: int,
     payload: FollowUpCreate,
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> dict:
     """Log recovery monitoring observation or treatment activity for an existing report."""
-    report = db.query(PlantReport).filter(PlantReport.id == report_id).first()
+    report = db.query(PlantReport).filter(PlantReport.id == report_id, PlantReport.user_id == current_user.id).first()
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Plant report {report_id} not found")
 

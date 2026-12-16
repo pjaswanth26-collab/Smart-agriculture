@@ -17,7 +17,7 @@ This is an implementation status report, not a production-readiness claim. It re
 
 ## Important gaps found
 
-- **Authorization is incomplete:** login and `/api/auth/me` exist, but farm, crop, plant report, notification, history, and other user-data endpoints are not consistently protected or scoped by owner. The UI gate alone does not protect the API. Do not deploy this as a multi-user service until tenant checks are implemented and tested.
+- **Authorization and account isolation:** private data endpoints now require a signed bearer token and scope reads and writes to the authenticated account. Farm ownership is checked when attaching crops, soil reports, plant reports, irrigation records, activities, and transactions. Older SQLite databases receive additive `user_id` columns where needed. Legacy unowned records stay unassigned and are not exposed to accounts; assign them only through an explicit, verified migration.
 - **Plant analysis is not a validated diagnostic model:** local screening is heuristic. Gemini vision is optional and requires a user-configured API key. There are no benchmarked field-photo model metrics or confidence calibration. The older `/api/detect-disease` endpoint still exists alongside Plant Doctor.
 - **AI voice support depends on the browser:** text chat works through configured providers or a local tool-based fallback. Browser speech recognition and speech synthesis support varies by browser and language; there is no wake-word service or independent speech provider.
 - **RAG is a small local TF-IDF corpus:** it is not an automated document-ingestion pipeline or a maintained vector database. Source dates and claims need routine verification before being described as current official guidance.
@@ -28,10 +28,10 @@ This is an implementation status report, not a production-readiness claim. It re
 ## Checks for this pass
 
 - Frontend production build: passed with Vite.
-- Backend tests: 5 passed. One Starlette/httpx deprecation warning remains.
+- Backend tests: 7 passed, including unauthenticated-route and cross-account farm/crop isolation checks. One Starlette/httpx deprecation warning remains.
 - Python compilation: passed for backend app and tests.
 - `git diff --check`: passed; Git printed only line-ending normalization notices.
 
 ## Next focused feature
 
-Implement API authentication and user-level record ownership. Protect private endpoints, scope reads/updates/deletes to the authenticated user, decide how legacy unowned farm records are safely handled, and add cross-user isolation tests before starting another major feature.
+Continue with Plant Doctor reliability: clarify heuristic versus model-based results in the UI and make the provider/fallback behavior testable. Treat all disease output as preliminary guidance pending field validation.

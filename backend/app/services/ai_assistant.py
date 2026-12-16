@@ -65,9 +65,9 @@ async def _gather_app_context(
     if any(k in lower for k in ["farm", "crop", "acre", "soil", "my field", "plot"]):
         farm_q = db.query(Farm)
         if user_id is not None:
-            farm_q = farm_q.filter((Farm.user_id == user_id) | (Farm.user_id.is_(None)))
+            farm_q = farm_q.filter(Farm.user_id == user_id)
         farms = farm_q.limit(5).all()
-        crops = db.query(Crop).limit(10).all()
+        crops = db.query(Crop).join(Farm, Farm.id == Crop.farm_id).filter(Farm.user_id == user_id).limit(10).all() if user_id is not None else []
         context["farms"] = [
             {"farm_name": f.farm_name, "location": f.location, "area_acres": f.area_acres, "soil_type": f.soil_type}
             for f in farms
@@ -80,7 +80,7 @@ async def _gather_app_context(
 
     # 3. Plant Doctor Reports tool
     if any(k in lower for k in ["plant", "leaf", "disease", "report", "blight", "spot", "mildew", "tomato", "wrong"]):
-        rep_q = db.query(PlantReport).order_by(PlantReport.created_at.desc())
+        rep_q = db.query(PlantReport).filter(PlantReport.user_id == user_id).order_by(PlantReport.created_at.desc())
         latest = rep_q.first()
         if latest:
             context["latest_plant_report"] = {
@@ -94,7 +94,7 @@ async def _gather_app_context(
 
     # 4. Soil Report tool
     if any(k in lower for k in ["soil", "npk", "fertilizer", "nitrogen", "ph"]):
-        soil = db.query(SoilReport).order_by(SoilReport.created_at.desc()).first()
+        soil = db.query(SoilReport).filter(SoilReport.user_id == user_id).order_by(SoilReport.created_at.desc()).first()
         if soil:
             context["latest_soil_report"] = {
                 "crop_name": soil.crop_name,

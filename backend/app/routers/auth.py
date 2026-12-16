@@ -128,10 +128,15 @@ def login(
 
 bearer = HTTPBearer(auto_error=False)
 
-@router.get("/me", response_model=schemas.UserResponse)
-def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    db: Session = Depends(get_db),
+):
+    """Resolve a bearer token when present; reject malformed or expired tokens."""
+    if credentials is None:
+        return None
     unauthorized = HTTPException(status_code=401, detail="Invalid or expired session", headers={"WWW-Authenticate": "Bearer"})
-    if not credentials or not SECRET_KEY:
+    if not SECRET_KEY:
         raise unauthorized
     try:
         payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM], options={"require_exp": True, "require_sub": True})
@@ -143,6 +148,18 @@ def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer), db
     user = db.get(models.User, user_id)
     if user is None:
         raise unauthorized
+    return user
+
+
+def require_current_user(user=Depends(get_optional_current_user)):
+    """Require a valid authenticated user for private API routes."""
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required", headers={"WWW-Authenticate": "Bearer"})
+    return user
+
+
+@router.get("/me", response_model=schemas.UserResponse)
+def current_user(user=Depends(require_current_user)):
     return user
 
     

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Crop, Farm, FarmActivity
+from app.routers.auth import require_current_user
 from app.schemas import (
     FarmActivityCreate,
     FarmActivityResponse,
@@ -32,9 +33,10 @@ def _serialize_farm(farm: Farm, crop_count: int) -> FarmResponse:
 
 
 @router.post("", response_model=FarmResponse, status_code=status.HTTP_201_CREATED)
-def create_farm(payload: FarmCreate, db: Session = Depends(get_db)) -> FarmResponse:
+def create_farm(payload: FarmCreate, db: Session = Depends(get_db), current_user=Depends(require_current_user)) -> FarmResponse:
     """Register a new farm record."""
     farm = Farm(
+        user_id=current_user.id,
         farmer_name=payload.farmer_name.strip(),
         farm_name=payload.farm_name.strip(),
         location=payload.location.strip(),
@@ -51,9 +53,10 @@ def create_farm(payload: FarmCreate, db: Session = Depends(get_db)) -> FarmRespo
 def list_farms(
     search: Optional[str] = Query(default=None, description="Filter by farm name, farmer, or location"),
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> List[FarmResponse]:
     """Retrieve all registered farms with active crop counts."""
-    query = db.query(Farm)
+    query = db.query(Farm).filter(Farm.user_id == current_user.id)
     if search and search.strip():
         term = f"%{search.strip()}%"
         query = query.filter(
@@ -67,15 +70,19 @@ def list_farms(
     farms = query.order_by(Farm.created_at.desc(), Farm.id.desc()).all()
 
     counts = dict(
-        db.query(Crop.farm_id, func.count(Crop.id)).group_by(Crop.farm_id).all()
+        db.query(Crop.farm_id, func.count(Crop.id))
+        .join(Farm, Farm.id == Crop.farm_id)
+        .filter(Farm.user_id == current_user.id)
+        .group_by(Crop.farm_id)
+        .all()
     )
     return [_serialize_farm(f, crop_count=counts.get(f.id, 0)) for f in farms]
 
 
 @router.get("/{farm_id}", response_model=FarmResponse)
-def get_farm(farm_id: int, db: Session = Depends(get_db)) -> FarmResponse:
+def get_farm(farm_id: int, db: Session = Depends(get_db), current_user=Depends(require_current_user)) -> FarmResponse:
     """Retrieve a single farm by ID."""
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
+    farm = db.query(Farm).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first()
     if not farm:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Farm {farm_id} not found")
     crop_count = db.query(func.count(Crop.id)).filter(Crop.farm_id == farm_id).scalar() or 0
@@ -83,9 +90,9 @@ def get_farm(farm_id: int, db: Session = Depends(get_db)) -> FarmResponse:
 
 
 @router.delete("/{farm_id}")
-def delete_farm(farm_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_farm(farm_id: int, db: Session = Depends(get_db), current_user=Depends(require_current_user)) -> dict:
     """Delete a farm record and its linked crops/activities."""
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
+    farm = db.query(Farm).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first()
     if not farm:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Farm {farm_id} not found")
     db.delete(farm)
@@ -98,9 +105,10 @@ def create_farm_activity(
     farm_id: int,
     payload: FarmActivityCreate,
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> FarmActivityResponse:
     """Log an agricultural field activity for a farm."""
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
+    farm = db.query(Farm).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first()
     if not farm:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Farm {farm_id} not found")
     activity = FarmActivity(
@@ -115,9 +123,9 @@ def create_farm_activity(
 
 
 @router.get("/{farm_id}/activities", response_model=List[FarmActivityResponse])
-def list_farm_activities(farm_id: int, db: Session = Depends(get_db)) -> List[FarmActivityResponse]:
+def list_farm_activities(farm_id: int, db: Session = Depends(get_db), current_user=Depends(require_current_user)) -> List[FarmActivityResponse]:
     """Retrieve logged activities for a specific farm."""
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
+    farm = db.query(Farm).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first()
     if not farm:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Farm {farm_id} not found")
     return (

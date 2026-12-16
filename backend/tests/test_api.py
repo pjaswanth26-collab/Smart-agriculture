@@ -19,13 +19,27 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
 os.environ["WEATHER_API_KEY"] = ""
 os.environ["SECRET_KEY"] = "test-only-key-not-for-production-123456789"
 
-from app.database import Base, engine  # noqa: E402
+from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
+from app.routers.auth import create_access_token  # noqa: E402
 
 
 def setup_module(module):
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        user = User(name="API Test Farmer", email="api-test@example.com", hashed_password="test-hash")
+        other_user = User(name="Other Farmer", email="other-test@example.com", hashed_password="test-hash")
+        db.add_all([user, other_user])
+        db.commit()
+        db.refresh(user)
+        db.refresh(other_user)
+        module.test_user_id = user.id
+        module.other_user_id = other_user.id
+    finally:
+        db.close()
 
 
 def teardown_module(module):
@@ -35,6 +49,30 @@ def teardown_module(module):
 
 
 client = TestClient(app)
+client.headers["Authorization"] = f"Bearer {create_access_token(1)}"
+other_client = TestClient(app, headers={"Authorization": f"Bearer {create_access_token(2)}"})
+
+
+def test_private_routes_require_authentication():
+    assert client.get("/api/farms", headers={"Authorization": ""}).status_code == 401
+    assert client.get("/api/soil-reports", headers={"Authorization": ""}).status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": ""}).status_code == 401
+
+
+def test_farm_and_crop_data_are_isolated_by_account():
+    created = client.post("/api/farms", json={
+        "farmer_name": "Owner One", "farm_name": "Private Farm", "location": "Pune",
+        "area_acres": 2.0, "soil_type": "Loam",
+    })
+    assert created.status_code == 201, created.text
+    farm_id = created.json()["id"]
+
+    assert other_client.get("/api/farms").json() == []
+    assert other_client.get(f"/api/farms/{farm_id}").status_code == 404
+    assert other_client.post("/api/crops", json={
+        "farm_id": farm_id, "crop_name": "Rice", "season": "Kharif",
+        "cultivated_area": 1.0, "status": "Active",
+    }).status_code == 404
 
 
 def test_root_and_health():
@@ -229,7 +267,7 @@ def test_authentication():
     login = client.post("/api/auth/login", json={"email": payload["email"], "password": payload["password"]})
     assert login.status_code == 200, login.text
     assert client.post("/api/auth/login", json={"email": payload["email"], "password": "wrong"}).status_code == 401
-    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": ""}).status_code == 401
     assert client.get("/api/auth/me", headers={"Authorization": "Bearer invalid"}).status_code == 401
     me = client.get("/api/auth/me", headers={"Authorization": "Bearer " + login.json()["access_token"]})
     assert me.status_code == 200, me.text

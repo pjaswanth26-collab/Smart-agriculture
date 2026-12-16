@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import AIConversation
+from app.models import User
+from app.routers.auth import require_current_user
 from app.services.ai_assistant import SUPPORTED_LANGUAGES, handle_ai_chat
 
 router = APIRouter(prefix="/api/ai", tags=["AgroNexa AI"])
@@ -37,6 +39,7 @@ def list_supported_languages() -> dict:
 async def chat_with_agronexa(
     payload: AIChatRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_current_user),
 ) -> dict:
     """Process a farmer's voice/text message with tool-calling and conversation persistence."""
     result = await handle_ai_chat(
@@ -46,12 +49,14 @@ async def chat_with_agronexa(
         city=payload.city,
         lat=payload.lat,
         lon=payload.lon,
+        user_id=current_user.id,
         confirm_reminder=payload.confirm_reminder,
         ai_execution_mode=payload.ai_execution_mode,
     )
 
     db.add(
         AIConversation(
+            user_id=current_user.id,
             session_id=payload.session_id,
             role="user",
             language=result["language"],
@@ -60,6 +65,7 @@ async def chat_with_agronexa(
     )
     db.add(
         AIConversation(
+            user_id=current_user.id,
             session_id=payload.session_id,
             role="assistant",
             language=result["language"],
@@ -76,11 +82,12 @@ def get_chat_history(
     session_id: str = Query(default="default"),
     limit: int = Query(default=30, ge=1, le=100),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_current_user),
 ) -> List[dict]:
     """Retrieve conversation turns for a given session."""
     rows = (
         db.query(AIConversation)
-        .filter(AIConversation.session_id == session_id)
+        .filter(AIConversation.session_id == session_id, AIConversation.user_id == current_user.id)
         .order_by(AIConversation.created_at.asc(), AIConversation.id.asc())
         .limit(limit)
         .all()

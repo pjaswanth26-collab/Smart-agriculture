@@ -20,6 +20,8 @@ from app.models import (
     RecommendationHistory,
     SoilReport,
 )
+from app.models import User
+from app.routers.auth import require_current_user
 from app.schemas import MANDATORY_DISCLAIMER
 from app.services.hardware import detect_hardware_profile
 from app.services.irrigation_engine import compute_smart_irrigation_plan
@@ -49,8 +51,11 @@ class SmartIrrigationRequest(BaseModel):
 async def smart_irrigation_advise(
     payload: SmartIrrigationRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_current_user),
 ) -> dict:
     """Compute FAO-56 ET0 irrigation plan using live weather."""
+    if payload.farm_id is not None and not db.query(Farm.id).filter(Farm.id == payload.farm_id, Farm.user_id == current_user.id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
     try:
         weather = await get_live_or_cached_weather(
             db=db, city=payload.city, lat=payload.lat, lon=payload.lon, crop_name=payload.crop_name
@@ -74,6 +79,7 @@ async def smart_irrigation_advise(
     )
 
     rec = IrrigationRecord(
+        user_id=current_user.id,
         farm_id=payload.farm_id,
         crop_name=plan["crop_name"],
         growth_stage=plan["growth_stage"],
@@ -92,8 +98,8 @@ async def smart_irrigation_advise(
 
 
 @router.get("/irrigation/history")
-def list_irrigation_history(limit: int = Query(default=15, ge=1, le=50), db: Session = Depends(get_db)) -> List[dict]:
-    rows = db.query(IrrigationRecord).order_by(IrrigationRecord.created_at.desc()).limit(limit).all()
+def list_irrigation_history(limit: int = Query(default=15, ge=1, le=50), db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> List[dict]:
+    rows = db.query(IrrigationRecord).filter(IrrigationRecord.user_id == current_user.id).order_by(IrrigationRecord.created_at.desc()).limit(limit).all()
     return [
         {
             "id": r.id,
@@ -125,8 +131,10 @@ class SoilReportCreate(BaseModel):
 
 
 @router.post("/soil-reports", status_code=status.HTTP_201_CREATED)
-def create_soil_report(payload: SoilReportCreate, db: Session = Depends(get_db)) -> dict:
+def create_soil_report(payload: SoilReportCreate, db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> dict:
     """Analyze lab soil parameters (NPK, pH, moisture, organic matter, EC) and save history."""
+    if payload.farm_id is not None and not db.query(Farm.id).filter(Farm.id == payload.farm_id, Farm.user_id == current_user.id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
     result = evaluate_fertilizer_guidance(
         N=payload.N, P=payload.P, K=payload.K, ph=payload.ph, crop_name=payload.crop_name
     )
@@ -149,6 +157,7 @@ def create_soil_report(payload: SoilReportCreate, db: Session = Depends(get_db))
     result["disclaimer"] = MANDATORY_DISCLAIMER
 
     row = SoilReport(
+        user_id=current_user.id,
         farm_id=payload.farm_id,
         crop_name=result["crop_name"],
         nitrogen=payload.N,
@@ -164,6 +173,7 @@ def create_soil_report(payload: SoilReportCreate, db: Session = Depends(get_db))
     db.add(row)
     db.add(
         RecommendationHistory(
+            user_id=current_user.id,
             module_type="fertilizer",
             input_summary=json.dumps(payload.model_dump()),
             prediction_output=result["summary"],
@@ -178,8 +188,8 @@ def create_soil_report(payload: SoilReportCreate, db: Session = Depends(get_db))
 
 
 @router.get("/soil-reports")
-def list_soil_reports(limit: int = Query(default=15, ge=1, le=50), db: Session = Depends(get_db)) -> List[dict]:
-    rows = db.query(SoilReport).order_by(SoilReport.created_at.desc()).limit(limit).all()
+def list_soil_reports(limit: int = Query(default=15, ge=1, le=50), db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> List[dict]:
+    rows = db.query(SoilReport).filter(SoilReport.user_id == current_user.id).order_by(SoilReport.created_at.desc()).limit(limit).all()
     return [
         {
             "id": r.id,
@@ -244,8 +254,8 @@ class NotificationCreate(BaseModel):
 
 
 @router.get("/notifications")
-def list_notifications(db: Session = Depends(get_db)) -> List[dict]:
-    rows = db.query(Notification).order_by(Notification.created_at.desc()).limit(50).all()
+def list_notifications(db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> List[dict]:
+    rows = db.query(Notification).filter(Notification.user_id == current_user.id).order_by(Notification.created_at.desc()).limit(50).all()
     return [
         {
             "id": n.id,
@@ -261,8 +271,9 @@ def list_notifications(db: Session = Depends(get_db)) -> List[dict]:
 
 
 @router.post("/notifications", status_code=status.HTTP_201_CREATED)
-def create_notification(payload: NotificationCreate, db: Session = Depends(get_db)) -> dict:
+def create_notification(payload: NotificationCreate, db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> dict:
     row = Notification(
+        user_id=current_user.id,
         title=payload.title.strip(),
         message=payload.message.strip(),
         category=payload.category,
@@ -283,8 +294,8 @@ def create_notification(payload: NotificationCreate, db: Session = Depends(get_d
 
 
 @router.patch("/notifications/{notification_id}/read")
-def mark_notification_read(notification_id: int, db: Session = Depends(get_db)) -> dict:
-    row = db.query(Notification).filter(Notification.id == notification_id).first()
+def mark_notification_read(notification_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> dict:
+    row = db.query(Notification).filter(Notification.id == notification_id, Notification.user_id == current_user.id).first()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
     row.is_read = True
@@ -303,8 +314,8 @@ class FarmTransactionCreate(BaseModel):
 
 
 @router.post("/farms/{farm_id}/transactions", status_code=status.HTTP_201_CREATED)
-def add_farm_transaction(farm_id: int, payload: FarmTransactionCreate, db: Session = Depends(get_db)) -> dict:
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
+def add_farm_transaction(farm_id: int, payload: FarmTransactionCreate, db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> dict:
+    farm = db.query(Farm).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first()
     if not farm:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
     tx = FarmTransaction(
@@ -329,7 +340,9 @@ def add_farm_transaction(farm_id: int, payload: FarmTransactionCreate, db: Sessi
 
 
 @router.get("/farms/{farm_id}/transactions")
-def list_farm_transactions(farm_id: int, db: Session = Depends(get_db)) -> List[dict]:
+def list_farm_transactions(farm_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> List[dict]:
+    if not db.query(Farm.id).filter(Farm.id == farm_id, Farm.user_id == current_user.id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
     rows = (
         db.query(FarmTransaction)
         .filter(FarmTransaction.farm_id == farm_id)
@@ -351,11 +364,11 @@ def list_farm_transactions(farm_id: int, db: Session = Depends(get_db)) -> List[
 
 
 @router.get("/system/export")
-def export_user_data(db: Session = Depends(get_db)) -> dict:
+def export_user_data(db: Session = Depends(get_db), current_user: User = Depends(require_current_user)) -> dict:
     """Export farms, crops, and advisory history as structured JSON backup."""
-    farms = db.query(Farm).all()
-    crops = db.query(Crop).all()
-    history = db.query(RecommendationHistory).order_by(RecommendationHistory.created_at.desc()).limit(100).all()
+    farms = db.query(Farm).filter(Farm.user_id == current_user.id).all()
+    crops = db.query(Crop).join(Farm, Farm.id == Crop.farm_id).filter(Farm.user_id == current_user.id).all()
+    history = db.query(RecommendationHistory).filter(RecommendationHistory.user_id == current_user.id).order_by(RecommendationHistory.created_at.desc()).limit(100).all()
     return {
         "farms": [
             {

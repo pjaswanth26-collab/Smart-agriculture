@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import RecommendationHistory
+from app.routers.auth import get_optional_current_user
 from app.schemas import MANDATORY_DISCLAIMER, WeatherIrrigationResponse
 from app.services.weather_service import (
     LocationNotFoundError,
@@ -28,6 +29,7 @@ async def get_weather_and_irrigation(
     crop_name: Optional[str] = Query(default=None, description="Optional crop for tailored weather advisory"),
     save_history: bool = Query(default=False, description="Persist irrigation advisory to RecommendationHistory"),
     db: Session = Depends(get_db),
+    current_user=Depends(get_optional_current_user),
 ) -> dict:
     """Fetch live weather via Open-Meteo (or explicit cached data on outage); never simulates weather."""
     try:
@@ -44,7 +46,10 @@ async def get_weather_and_irrigation(
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
 
     if save_history:
+        if current_user is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to save weather history")
         history = RecommendationHistory(
+            user_id=current_user.id,
             module_type="irrigation",
             input_summary=json.dumps({"location": data["location"], "source": data["source"]}),
             prediction_output=f"{data['irrigation_action']}: {data['irrigation_advice']}",

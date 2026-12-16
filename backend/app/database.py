@@ -55,6 +55,11 @@ def _apply_safe_sqlite_migrations() -> None:
         "recommendation_history": {
             "user_id": "INTEGER",
         },
+        "plant_reports": {"user_id": "INTEGER"},
+        "soil_reports": {"user_id": "INTEGER"},
+        "irrigation_records": {"user_id": "INTEGER"},
+        "notifications": {"user_id": "INTEGER"},
+        "ai_conversations": {"user_id": "INTEGER"},
     }
 
     inspector = inspect(engine)
@@ -67,6 +72,8 @@ def _apply_safe_sqlite_migrations() -> None:
             for col_name, col_ddl in cols.items():
                 if col_name not in current_cols:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+                if col_name == "user_id":
+                    conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table_name}_user_id ON {table_name} (user_id)"))
 
 
 def init_db() -> None:

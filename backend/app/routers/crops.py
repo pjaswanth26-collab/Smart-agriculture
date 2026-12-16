@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models import Crop, Farm
+from app.routers.auth import require_current_user
 from app.schemas import CropCreate, CropResponse
 
 router = APIRouter(prefix="/api/crops", tags=["Crops"])
@@ -26,9 +27,9 @@ def _serialize_crop(crop: Crop) -> CropResponse:
 
 
 @router.post("", response_model=CropResponse, status_code=status.HTTP_201_CREATED)
-def create_crop(payload: CropCreate, db: Session = Depends(get_db)) -> CropResponse:
+def create_crop(payload: CropCreate, db: Session = Depends(get_db), current_user=Depends(require_current_user)) -> CropResponse:
     """Create a crop record assigned to an existing farm."""
-    farm = db.query(Farm).filter(Farm.id == payload.farm_id).first()
+    farm = db.query(Farm).filter(Farm.id == payload.farm_id, Farm.user_id == current_user.id).first()
     if not farm:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -57,9 +58,10 @@ def list_crops(
     crop_status: Optional[str] = Query(default=None, alias="status"),
     search: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
+    current_user=Depends(require_current_user),
 ) -> List[CropResponse]:
     """List crop records with optional farm, season, status, and text filters."""
-    query = db.query(Crop).options(joinedload(Crop.farm))
+    query = db.query(Crop).join(Farm, Farm.id == Crop.farm_id).options(joinedload(Crop.farm)).filter(Farm.user_id == current_user.id)
 
     if farm_id is not None:
         query = query.filter(Crop.farm_id == farm_id)
@@ -76,9 +78,9 @@ def list_crops(
 
 
 @router.delete("/{crop_id}")
-def delete_crop(crop_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_crop(crop_id: int, db: Session = Depends(get_db), current_user=Depends(require_current_user)) -> dict:
     """Delete a crop record by ID."""
-    crop = db.query(Crop).filter(Crop.id == crop_id).first()
+    crop = db.query(Crop).join(Farm, Farm.id == Crop.farm_id).filter(Crop.id == crop_id, Farm.user_id == current_user.id).first()
     if not crop:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Crop {crop_id} not found")
     db.delete(crop)
