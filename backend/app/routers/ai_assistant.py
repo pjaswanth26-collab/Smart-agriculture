@@ -5,14 +5,16 @@ from __future__ import annotations
 import json
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.database import get_db
 from app.models import AIConversation
 from app.models import User
 from app.routers.auth import require_current_user
+from app.services import local_speech
 from app.services.ai_assistant import SUPPORTED_LANGUAGES, handle_ai_chat
 
 router = APIRouter(prefix="/api/ai", tags=["AgroNexa AI"])
@@ -33,6 +35,38 @@ class AIChatRequest(BaseModel):
 def list_supported_languages() -> dict:
     """Return supported voice/chat languages and BCP-47 speech codes."""
     return {"languages": SUPPORTED_LANGUAGES}
+
+
+@router.get("/speech-status")
+def speech_status(_: User = Depends(require_current_user)) -> dict:
+    return {"local_available": local_speech.available()}
+
+
+@router.post("/transcribe")
+async def transcribe_question(
+    audio: UploadFile = File(...),
+    language: str = Form(default="en", max_length=10),
+    _: User = Depends(require_current_user),
+) -> dict:
+    if not local_speech.available():
+        raise HTTPException(503, "The local speech model is not installed on the server.")
+    if language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(422, "Select a supported speech language.")
+    limit = 4 * 1024 * 1024
+    recording = await audio.read(limit + 1)
+    if not recording or len(recording) > limit:
+        raise HTTPException(400, "Record a short question under 4 MB.")
+    try:
+        transcript = await run_in_threadpool(local_speech.transcribe, recording, language)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except ImportError as exc:
+        raise HTTPException(503, "The local speech dependencies could not load.") from exc
+    except (RuntimeError, OSError) as exc:
+        raise HTTPException(400, "The recording could not be transcribed. Try recording again.") from exc
+    if not transcript:
+        raise HTTPException(422, "No clear speech was heard. Move closer to the microphone and try again.")
+    return {"transcript": transcript}
 
 
 @router.post("/chat")

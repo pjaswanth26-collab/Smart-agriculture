@@ -1,3 +1,5 @@
+import { createLocalRecognition } from './localRecognition.js'
+
 const recognitionErrors = {
   'not-allowed': 'Microphone access was denied. Allow it in the browser’s site settings, or type your question.',
   'service-not-allowed': 'This browser blocked its speech recognition service. You can type your question.',
@@ -86,13 +88,13 @@ export function createVoiceConversation(browser, callbacks) {
   }
 
   function listen(options) {
-    if (!Recognition) return fail('Speech recognition is unavailable here. Type your question or use keyboard dictation.')
+    if (!Recognition && !options.local) return fail('Speech recognition is unavailable here. Type your question or use keyboard dictation.')
     if (closing) return fail('The microphone is still closing. Try again in a moment.')
     if (recognition || playback) return
     const active = session
     let engine
     try {
-      engine = new Recognition()
+      engine = options.local ? createLocalRecognition(browser, callbacks.transcribe) : new Recognition()
       engine.lang = options.language
       engine.interimResults = true
       engine.continuous = false
@@ -119,8 +121,17 @@ export function createVoiceConversation(browser, callbacks) {
         try { engine.stop() } catch { /* A browser may already be ending this turn. */ }
       }
     }
+    engine.onprocessing = () => {
+      clearTimeout(permissionTimer)
+      callbacks.state('processing')
+    }
     engine.onerror = event => {
-      if (recognition === engine) fail(recognitionErrors[event.error] || 'Speech recognition stopped. Try again or type your question.')
+      if (recognition !== engine) return
+      if (event.cause) return fail(callbacks.describeError(event.cause))
+      if (!options.local && ['network', 'service-not-allowed', 'language-not-supported'].includes(event.error)) {
+        callbacks.browserSpeechFailed?.()
+      }
+      fail(recognitionErrors[event.error] || 'Speech recognition stopped. Try again or type your question.')
     }
     engine.onend = async () => {
       if (recognition !== engine) return
@@ -158,6 +169,9 @@ export function createVoiceConversation(browser, callbacks) {
       listen(options)
     },
     stop,
+    finishRecording() {
+      recognition?.stop()
+    },
     play(reply, language, rate) {
       stop()
       speak(reply, language, rate)

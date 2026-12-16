@@ -443,3 +443,19 @@ def test_ai_chat_provider_http_failure_returns_local_reply(monkeypatch):
     result = client.post("/api/ai/chat", json={"message": "How do I manage pests?", "session_id": "voice-provider-failure"})
     assert result.status_code == 200
     assert result.json()["provider"] == "Grounded Local Tool Engine"
+
+
+def test_voice_transcription_requires_sign_in_and_handles_empty_results(monkeypatch):
+    from app.services import local_speech
+
+    clip = {"audio": ("test.webm", b"sample audio", "audio/webm")}
+    path = "/api/ai/transcribe"
+    assert client.post(path, files=clip, headers={"Authorization": ""}).status_code == 401
+
+    monkeypatch.setattr(local_speech, "available", lambda: False)
+    assert client.post(path, files=clip).status_code == 503
+    monkeypatch.setattr(local_speech, "available", lambda: True)
+    monkeypatch.setattr(local_speech, "transcribe", lambda audio, language: "")
+    assert client.post(path, files=clip).status_code == 422
+    monkeypatch.setattr(local_speech, "transcribe", lambda audio, language: "How can I prevent pests?")
+    assert client.post(path, files=clip).json() == {"transcript": "How can I prevent pests?"}

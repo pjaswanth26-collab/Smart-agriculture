@@ -16,6 +16,7 @@ frontend/.env
 backend/app/ml/artifacts/
 backend/data/*.csv
 backend/data/*.h5
+backend/data/voice-whisper/
 
 # Node / Frontend
 frontend/node_modules/

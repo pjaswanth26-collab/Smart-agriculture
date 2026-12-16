@@ -177,6 +177,17 @@ export const addPlantFollowup = async (reportId, payload) =>
 export const chatWithAgroNexa = async (payload, signal) =>
   (await apiClient.post('/api/ai/chat', payload, { timeout: 55000, signal })).data
 
+export const fetchSpeechStatus = async (signal) =>
+  (await apiClient.get('/api/ai/speech-status', { signal })).data
+
+export async function transcribeVoiceQuestion(audio, language, signal) {
+  const form = new FormData()
+  form.append('audio', audio, 'question.webm')
+  form.append('language', language)
+  const response = await apiClient.post('/api/ai/transcribe', form, { signal, timeout: 45000 })
+  return response.data.transcript
+}
+
 export const fetchAIChatHistory = async (sessionId = 'default', limit = 30) =>
   cachedRead('/api/ai/history', { session_id: sessionId, limit })
 

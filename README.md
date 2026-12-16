@@ -90,6 +90,15 @@ Supported input and output languages depend on the browser’s speech services a
 
 Run `npm test` from `frontend/` for mocked speech API checks. To verify real audio on a device, use a browser with speech recognition, allow the microphone, say the example question, and confirm that the transcript appears and the answer is audible. Repeat with the same device’s supported languages and test denying microphone permission. Automated tests do not verify real audio, device compatibility, or live AI credentials.
 
+If the browser speech service cannot listen, enable local Whisper transcription. In PowerShell from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-voice.txt
+.\.venv\Scripts\python.exe -c 'from faster_whisper.utils import download_model; download_model("base", output_dir="data/voice-whisper")'
+```
+
+Restart the API and refresh the assistant. With **Local transcription** selected, allow microphone access, speak, then select **Finish and send**. This mode needs browser support for WebM/Opus recording. Audio goes to your AgroNexa server for transcription and is discarded after processing. The downloaded model runs on the server without a cloud speech key and can miss words, especially with background noise or regional accents.
+
 - SQLite database: `backend/agronexa.db` (created when the API starts).
 - Back up this file before moving or replacing a local database.
 - Farm, crop, report, notification, and chat-history API routes require a signed-in account and are scoped to that account.

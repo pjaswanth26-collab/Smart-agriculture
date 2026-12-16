@@ -112,3 +112,36 @@ test('unsupported recognition reports the text alternative without requesting a 
   assert.match(f.errors.at(-1), /unavailable.*Type your question/)
   assert.deepEqual(f.engines, [])
 })
+
+test('local recording releases the microphone before transcription and chat', async () => {
+  const f = fixture()
+  delete f.browser.SpeechRecognition
+  let microphoneReleased = false
+  f.browser.navigator = { mediaDevices: { getUserMedia: async () => ({
+    getTracks: () => [{ stop: () => { microphoneReleased = true } }],
+  }) } }
+  let recordingFinished
+  f.browser.MediaRecorder = class {
+    start() { this.state = 'recording' }
+    stop() {
+      this.state = 'inactive'
+      this.ondataavailable({ data: new Blob(['audio']) })
+      recordingFinished = this.onstop()
+    }
+  }
+  f.callbacks.transcribe = async (clip, lang) => {
+    assert.equal(microphoneReleased, true)
+    assert.equal(clip.size, 5)
+    assert.equal(lang, 'en')
+    return 'How can I prevent pests?'
+  }
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  voice.start({ ...options, local: true })
+  await Promise.resolve()
+  assert.equal(f.states.at(-1), 'listening')
+  voice.finishRecording()
+  await recordingFinished
+  assert.deepEqual(f.questions, ['How can I prevent pests?'])
+  assert.equal(f.spoken[0].text, 'Check the soil moisture.')
+  f.spoken[0].onend()
+})

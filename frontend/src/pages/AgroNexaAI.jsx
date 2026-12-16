@@ -8,7 +8,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { chatWithAgroNexa, fetchAIChatHistory, getErrorMessage } from '../api/client'
+import { chatWithAgroNexa, fetchAIChatHistory, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
 import { createVoiceConversation } from '../utils/voiceConversation'
 import { getSavedUserLocation } from '../utils/location'
@@ -44,6 +44,8 @@ export default function AgroNexaAI() {
 
   const [transcript, setTranscript] = useState('')
   const [voiceError, setVoiceError] = useState('')
+  const [localSpeechReady, setLocalSpeechReady] = useState(false)
+  const [speechMode, setSpeechMode] = useState(null)
   const controller = useRef(null)
   const askRef = useRef(null)
   const requestActive = useRef(null)
@@ -51,7 +53,12 @@ export default function AgroNexaAI() {
 
   const SpeechRecognition =
     typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null
-  const speechSupported = Boolean(SpeechRecognition)
+  const browserSpeechSupported = Boolean(SpeechRecognition)
+  const recordingSupported = Boolean(window.navigator.mediaDevices?.getUserMedia
+    && window.MediaRecorder?.isTypeSupported?.('audio/webm;codecs=opus'))
+  const localSpeechSupported = localSpeechReady && recordingSupported
+  const useLocalSpeech = localSpeechSupported && speechMode !== 'browser'
+  const speechSupported = useLocalSpeech || browserSpeechSupported
   const speechOutputSupported = typeof window !== 'undefined' && Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined'
 
   useEffect(() => {
@@ -67,12 +74,20 @@ export default function AgroNexaAI() {
   }, [messages])
 
   useEffect(() => {
+    const request = new AbortController()
+    fetchSpeechStatus(request.signal).then(status => setLocalSpeechReady(status.local_available === true)).catch(() => {})
+    return () => request.abort()
+  }, [])
+
+  useEffect(() => {
     controller.current = createVoiceConversation(window, {
       state: setVoiceState,
       transcript: setTranscript,
       error: setVoiceError,
       ask: (question, isActive) => askRef.current(question, false, isActive),
       describeError: getErrorMessage,
+      transcribe: transcribeVoiceQuestion,
+      browserSpeechFailed: () => setSpeechMode('local'),
     })
     return () => {
       requestActive.current?.abort()
@@ -144,6 +159,7 @@ export default function AgroNexaAI() {
     setVoiceError('')
     setError('')
     controller.current.start({
+      local: useLocalSpeech,
       language: LANGUAGES.find(item => item.code === language).speech,
       continuous,
       autoSpeak,
@@ -221,13 +237,18 @@ export default function AgroNexaAI() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={listening ? stopVoice : startListening}
+            onClick={voiceState === 'listening' && useLocalSpeech
+              ? () => controller.current.finishRecording()
+              : listening ? stopVoice : startListening}
             disabled={!speechSupported || processing}
             className="inline-flex items-center gap-2 rounded-xl bg-stone-200 px-4 py-3 font-semibold disabled:opacity-60 dark:bg-zinc-700"
           >
             {listening ? <MicOff size={20} /> : <Mic size={20} />}
-            {listening ? 'Stop listening' : speaking ? 'Interrupt and ask' : 'Start listening'}
+            {voiceState === 'listening' && useLocalSpeech ? 'Finish and send' : listening ? 'Stop listening' : speaking ? 'Interrupt and ask' : 'Start listening'}
           </button>
+          {listening && useLocalSpeech && (
+            <button type="button" onClick={stopVoice} className="rounded-lg border border-stone-400 px-3 py-2">Cancel recording</button>
+          )}
           {speaking && <button type="button" onClick={stopVoice} className="rounded-lg border border-stone-400 px-3 py-2">Stop audio</button>}
           {processing && <button type="button" onClick={stopVoice} className="rounded-lg border border-stone-400 px-3 py-2">Stop conversation</button>}
           {continuous && !listening && !processing && !speaking && (
@@ -243,6 +264,16 @@ export default function AgroNexaAI() {
           <p className="mt-1 break-words text-sm text-stone-600 dark:text-zinc-300">{transcript || 'Your spoken question will appear here.'}</p>
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
+          {localSpeechSupported && browserSpeechSupported && (
+            <label className="flex items-center gap-2">Microphone mode
+              <select value={useLocalSpeech ? 'local' : 'browser'} disabled={busy || speaking}
+                onChange={event => { stopVoice(); setSpeechMode(event.target.value) }}
+                className="rounded border border-stone-400 bg-white px-2 py-1 dark:bg-zinc-800">
+                <option value="local">Local transcription</option>
+                <option value="browser">Browser speech service</option>
+              </select>
+            </label>
+          )}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={continuous} disabled={!speechSupported || !speechOutputSupported || !autoSpeak || processing}
               onChange={event => { stopVoice(); setContinuous(event.target.checked) }} />
@@ -258,7 +289,11 @@ export default function AgroNexaAI() {
               onChange={event => setSpeechRate(Number(event.target.value))} />
           </label>
         </div>
-        <p className="text-xs text-stone-600 dark:text-zinc-300">Listening starts when you press the microphone. With repeat listening enabled, Stop audio or Stop listening ends the voice session. Your browser may send audio to its speech service. AgroNexa receives and saves the recognized text.</p>
+        <p className="text-xs text-stone-600 dark:text-zinc-300">
+          {useLocalSpeech
+            ? 'Press Start listening, speak, then press Finish and send. AgroNexa sends the recording to its server for local transcription and saves only the text. Recording ends after 25 seconds.'
+            : 'Listening starts when you press the microphone. The browser may send audio to its speech service. AgroNexa receives and saves the recognized text.'}
+        </p>
       </section>
 
       {/* Conversation Window */}
