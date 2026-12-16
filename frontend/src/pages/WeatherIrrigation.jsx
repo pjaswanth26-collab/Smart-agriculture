@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { CloudRain, Droplets, Search, Sun, Wind } from 'lucide-react'
 import { fetchWeather, getErrorMessage } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
+import { getSavedUserLocation } from '../utils/location'
 
 const QUICK_CITIES = ['Pune', 'Ludhiana', 'Indore', 'Coimbatore', 'Varanasi', 'Nagpur']
 
@@ -13,7 +14,8 @@ const ACTION_BADGES = {
 }
 
 export default function WeatherIrrigation() {
-  const [city, setCity] = useState('Pune')
+  const initialCity = getSavedUserLocation()?.city || 'Pune'
+  const [city, setCity] = useState(initialCity)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -32,7 +34,8 @@ export default function WeatherIrrigation() {
   }
 
   useEffect(() => {
-    loadWeather('Pune', false)
+    loadWeather(initialCity, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleSearch = (e) => {

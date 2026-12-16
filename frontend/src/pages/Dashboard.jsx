@@ -16,6 +16,7 @@ import {
 } from '../api/client'
 
 import DisclaimerBanner from '../components/DisclaimerBanner'
+import { getSavedUserLocation } from '../utils/location'
 
 const panel =
   'rounded-2xl border border-emerald-200/10 bg-[#103b2b] shadow-[0_8px_28px_rgba(0,0,0,0.18)]'
@@ -80,12 +81,19 @@ export default function Dashboard() {
       setError('')
 
       try {
+        const savedLoc = getSavedUserLocation()
+        const weatherQuery = savedLoc?.city
+          ? { city: savedLoc.city, save_history: false }
+          : savedLoc?.lat != null && savedLoc?.lon != null
+            ? { lat: savedLoc.lat, lon: savedLoc.lon, save_history: false }
+            : { city: 'Pune', save_history: false }
+
         const [farmsData, cropsData, historyData, weatherData] =
           await Promise.all([
             fetchFarms(),
             fetchCrops(),
             fetchHistory({ limit: 8 }),
-            fetchWeather({ city: 'Pune', save_history: false }),
+            fetchWeather(weatherQuery),
           ])
 
         if (!active) return

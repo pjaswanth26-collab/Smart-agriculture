@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 
 import { registerUser, getErrorMessage } from '../api/client'
+import CityLocationField from '../components/CityLocationField'
+import { saveUserLocation } from '../utils/location'
 import './Auth.css'
 
 export default function Register() {
@@ -22,6 +24,7 @@ export default function Register() {
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('')
 
+  const [coords, setCoords] = useState(null)
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -57,6 +60,14 @@ export default function Register() {
       email: form.email.trim().toLowerCase(),
       password: form.password
      })
+
+      if (form.location.trim() || coords) {
+        saveUserLocation({
+          city: form.location.trim(),
+          lat: coords?.lat ?? null,
+          lon: coords?.lon ?? null,
+        })
+      }
 
 
       setMessageType('success')
@@ -140,20 +151,25 @@ export default function Register() {
             />
           </div>
 
-          <label>Farm Location</label>
-
-          <div className="auth-input">
-            <MapPin size={18} />
-
-            <input
-              type="text"
-              name="location"
-              placeholder="Enter your location"
-              value={form.location}
-              onChange={handleChange}
-              required
-            />
-          </div>
+          <CityLocationField
+            value={form.location}
+            onChange={(nextLoc) => {
+              setForm((prev) => ({ ...prev, location: nextLoc }))
+              setCoords(null)
+            }}
+            onLocationResolved={(resolved) => {
+              setCoords(
+                resolved?.lat != null && resolved?.lon != null
+                  ? { lat: resolved.lat, lon: resolved.lon }
+                  : null,
+              )
+            }}
+            variant="register"
+            autoDetect={true}
+            required={true}
+            label="Farm Location (City)"
+            placeholder="Select city or auto-detect location"
+          />
 
           <label>Password</label>
 

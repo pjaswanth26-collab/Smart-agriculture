@@ -11,13 +11,22 @@ import {
 } from 'lucide-react'
 
 import { loginUser, getErrorMessage } from '../api/client'
+import CityLocationField from '../components/CityLocationField'
+import { getSavedUserLocation, saveUserLocation } from '../utils/location'
 import './Auth.css'
 
 export default function Login() {
   const navigate = useNavigate()
+  const savedLocation = getSavedUserLocation()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [city, setCity] = useState(savedLocation?.city || '')
+  const [coords, setCoords] = useState(
+    savedLocation?.lat != null && savedLocation?.lon != null
+      ? { lat: savedLocation.lat, lon: savedLocation.lon }
+      : null,
+  )
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -33,6 +42,14 @@ export default function Login() {
         email: email.trim(),
         password: password
       })
+
+      if (city.trim() || coords) {
+        saveUserLocation({
+          city: city.trim(),
+          lat: coords?.lat ?? null,
+          lon: coords?.lon ?? null,
+        })
+      }
 
       setMessage('Login successful!')
 
@@ -142,6 +159,25 @@ export default function Login() {
                   }
                 </button>
               </div>
+
+              <CityLocationField
+                value={city}
+                onChange={(nextCity) => {
+                  setCity(nextCity)
+                  setCoords(null)
+                }}
+                onLocationResolved={(resolved) => {
+                  setCoords(
+                    resolved?.lat != null && resolved?.lon != null
+                      ? { lat: resolved.lat, lon: resolved.lon }
+                      : null,
+                  )
+                }}
+                variant="login"
+                autoDetect={!savedLocation?.city}
+                label="City / Location"
+                placeholder="Select city or auto-detect location"
+              />
 
               <button
                 type="submit"
