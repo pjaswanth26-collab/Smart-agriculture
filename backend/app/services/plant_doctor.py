@@ -11,7 +11,9 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from app.ml.disease_detector import disease_detector
-from app.services.plant_vision import DEFAULT_GEMINI_MODEL, REPORT_LANGUAGES, GeminiVision, VisionProvider, VisionUnavailable
+from app.services.plant_vision import (
+    DEFAULT_GEMINI_MODEL, REPORT_LANGUAGES, GeminiVision, OllamaVision, VisionProvider, VisionUnavailable,
+)
 from app.services.rag_engine import rag_engine
 
 MIN_RESOLUTION = 64
@@ -227,11 +229,11 @@ def validate_image_quality_and_plant(image_bytes: bytes, declared_mime: str | No
 
 
 
-def _vision_image(raw: bytes) -> bytes:
+def _vision_image(raw: bytes, max_side: int = 1400) -> bytes:
     """Send a bounded, orientation-correct image without camera metadata."""
     with Image.open(io.BytesIO(raw)) as image:
         prepared = ImageOps.exif_transpose(image).convert("RGB")
-        prepared.thumbnail((1400, 1400))
+        prepared.thumbnail((max_side, max_side))
         output = io.BytesIO()
         prepared.save(output, format="JPEG", quality=86)
         return output.getvalue()
@@ -243,14 +245,14 @@ async def analyze_plant_submission(
     crop_hint: str = "",
     symptoms_text: str = "",
     environment_notes: str = "",
-    ai_execution_mode: str = "hybrid",
+    ai_execution_mode: str = "auto",
     language: str = "en-IN",
     provider: VisionProvider | None = None,
 ) -> Dict[str, Any]:
     """Assess accepted images and preserve the established saved report sections."""
     mode = ai_execution_mode.strip().lower()
-    if mode not in {"local", "hybrid"}:
-        raise ValueError("Analysis mode must be 'hybrid' or 'local'.")
+    if mode not in {"auto", "local", "hybrid", "ollama"}:
+        raise ValueError("Choose Automatic, Gemini, Ollama local vision, or photo quality checks.")
     if language not in REPORT_LANGUAGES:
         raise ValueError("Select a supported Plant Doctor report language.")
     if not 1 <= len(files_bytes) <= 5:
@@ -264,17 +266,29 @@ async def analyze_plant_submission(
         validations.append(check)
 
     vision = None
+    use_ollama = False
     reason = "Local mode checks photo quality only."
     vision_status = "not_requested"
-    if mode == "hybrid":
+    if mode != "local":
         key = os.getenv("GEMINI_API_KEY", "").strip()
+        ollama_url = os.getenv("OLLAMA_BASE_URL", "").strip()
+        ollama_model = os.getenv("OLLAMA_VISION_MODEL", "").strip()
+        use_ollama = mode == "ollama" or (mode == "auto" and not key)
         if provider is None:
-            if not key:
-                raise VisionUnavailable("Gemini image analysis needs GEMINI_API_KEY in the backend environment.")
-            model = (os.getenv("GEMINI_MODEL", "").strip() or os.getenv("PLANT_VISION_MODEL", "").strip() or DEFAULT_GEMINI_MODEL)
-            provider = GeminiVision(key, model, language)
+            if use_ollama:
+                if not (ollama_url and ollama_model):
+                    message = ("Configure GEMINI_API_KEY or install and configure an Ollama vision model."
+                               if mode == "auto" else "Configure OLLAMA_BASE_URL and OLLAMA_VISION_MODEL for local analysis.")
+                    raise VisionUnavailable(message)
+                provider = OllamaVision(ollama_url, ollama_model, language)
+            else:
+                if not key:
+                    raise VisionUnavailable("Gemini image analysis needs GEMINI_API_KEY in the backend environment. Try Automatic or Ollama local vision.")
+                model = (os.getenv("GEMINI_MODEL", "").strip() or os.getenv("PLANT_VISION_MODEL", "").strip() or DEFAULT_GEMINI_MODEL)
+                provider = GeminiVision(key, model, language)
         context = f"Part: {plant_part}. Crop hint: {crop_hint}. Symptoms: {symptoms_text}. Field notes: {environment_notes}."
-        vision = await provider.assess([_vision_image(raw) for _, raw, _ in files_bytes], context)
+        max_side = 480 if use_ollama else 1400
+        vision = await provider.assess([_vision_image(raw, max_side) for _, raw, _ in files_bytes], context)
         vision_status = "used"
         reason = None
 
@@ -291,7 +305,7 @@ async def analyze_plant_submission(
         key: [item.model_dump() for item in getattr(plant, key)] if plant else []
         for key in ("diseases", "pests", "nutrients")
     }
-    observations = plant.observations if plant else []
+    observations = vision.observations if vision else []
     disease = findings["diseases"][0] if findings["diseases"] else None
     assessment_status = plant.health.capitalize() if plant else ("Inconclusive" if vision else "Analysis unavailable")
     limitations = [
@@ -304,6 +318,8 @@ async def analyze_plant_submission(
         limitations.append("The photos do not clearly establish a single plant subject.")
     if vision:
         limitations.extend(vision.limitations)
+    if vision and use_ollama:
+        limitations.append("The local vision model is a general-purpose model. Treat its findings as screening leads and confirm them with a local expert.")
     actions = [
         "Photograph the whole plant, affected areas, and both sides of a leaf in daylight.",
         "Check nearby plants and record when symptoms began and whether they are spreading.",

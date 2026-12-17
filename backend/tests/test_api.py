@@ -341,7 +341,9 @@ def test_plant_doctor_multiphoto_gemini_and_privacy(monkeypatch):
             encoded = io.BytesIO()
             image.save(encoded, image_format)
             uploads.append(("files", (f"sample.{image_format.lower()}", encoded.getvalue(), f"image/{image_format.lower()}")))
-    result = client.post("/api/plant-doctor/analyze", files=uploads, data={"language": "kn-IN"})
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setenv("OLLAMA_VISION_MODEL", "gemma3:4b")
+    result = client.post("/api/plant-doctor/analyze", files=uploads, data={"language": "kn-IN", "ai_execution_mode": "auto"})
     assert result.status_code == 200, result.text
     report = result.json()
     assert report["images_analyzed"] == 3
@@ -363,7 +365,9 @@ def test_plant_doctor_no_key_and_blur(monkeypatch):
     from PIL import ImageFilter
 
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={"crop_hint": "Mango"})
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={
+        "crop_hint": "Mango", "ai_execution_mode": "hybrid",
+    })
     assert result.status_code == 503
     assert "GEMINI_API_KEY" in result.json()["detail"]
     result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={
@@ -454,6 +458,87 @@ def test_plant_doctor_rejects_spoofed_mime_and_oversized_images():
     assert client.post(path, files=[corrupt]).status_code == 400
     oversized = ("files", ("sample.jpg", b"x" * (10 * 1024 * 1024 + 1), "image/jpeg"))
     assert client.post(path, files=[oversized]).status_code == 413
+
+
+def test_plant_doctor_auto_uses_local_vision_without_a_gemini_key(monkeypatch):
+    import base64
+    import json
+
+    import httpx
+    from app.services import plant_vision
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setenv("OLLAMA_VISION_MODEL", "gemma3:4b")
+    original_client = httpx.AsyncClient
+
+    def respond(request):
+        assert str(request.url) == "http://127.0.0.1:11434/api/generate"
+        body = json.loads(request.content)
+        assert body["model"] == "gemma3:4b"
+        assert "Tamil" in (body.get("system") or body["prompt"])
+        assert "subject" in body["format"]["required"]
+        with Image.open(io.BytesIO(base64.b64decode(body["images"][0]))) as image:
+            assert image.format == "JPEG" and max(image.size) <= 480
+        answer = ({"subject": "plant", "visual_evidence": "A leaf is visible."}
+                  if "visual_evidence" in body["format"]["required"] else vision_payload())
+        return httpx.Response(200, json={"response": json.dumps(answer), "done_reason": "stop"})
+
+    monkeypatch.setattr(plant_vision.httpx, "AsyncClient", lambda **kwargs: original_client(
+        transport=httpx.MockTransport(respond), **kwargs,
+    ))
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={
+        "language": "ta-IN", "ai_execution_mode": "auto",
+    })
+    assert result.status_code == 200, result.text
+    report = result.json()
+    assert report["images_analyzed"] == 1
+    assert report["model_used"] == "Ollama local vision (gemma3:4b)"
+    assert report["sections"]["A_identification"]["confidence"] is None
+
+
+def test_plant_doctor_local_vision_failure_does_not_save_a_report(monkeypatch):
+    import httpx
+    from app.services import plant_vision
+
+    before = client.get("/api/plant-doctor/reports").json()
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setenv("OLLAMA_VISION_MODEL", "missing-model")
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(plant_vision.httpx, "AsyncClient", lambda **kwargs: original_client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(404)), **kwargs,
+    ))
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={"ai_execution_mode": "ollama"})
+    assert result.status_code == 503
+    assert "OLLAMA_VISION_MODEL" in result.json()["detail"]
+    assert client.get("/api/plant-doctor/reports").json() == before
+
+
+def test_plant_doctor_stops_when_local_model_cannot_verify_a_plant(monkeypatch):
+    import json
+
+    import httpx
+    from app.services import plant_vision
+
+    before = client.get("/api/plant-doctor/reports").json()
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setenv("OLLAMA_VISION_MODEL", "gemma3:4b")
+    original_client = httpx.AsyncClient
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        answer = {"subject": "unclear", "visual_evidence": "A square with vertical lines inside."}
+        return httpx.Response(200, json={"response": json.dumps(answer)})
+
+    monkeypatch.setattr(plant_vision.httpx, "AsyncClient", lambda **kwargs: original_client(
+        transport=httpx.MockTransport(respond), **kwargs,
+    ))
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={"ai_execution_mode": "ollama"})
+    assert result.status_code == 400
+    assert "could not verify a plant" in result.json()["detail"]
+    assert len(calls) == 1
+    assert client.get("/api/plant-doctor/reports").json() == before
 
 
 def test_ai_chat_uses_only_owner_history_and_preserves_reply_provider(monkeypatch):

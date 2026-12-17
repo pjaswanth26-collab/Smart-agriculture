@@ -163,7 +163,7 @@ export const analyzePlantDoctor = async (formData) =>
   (
     await apiClient.post('/api/plant-doctor/analyze', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 45000,
+      timeout: 140000,
     })
   ).data
 

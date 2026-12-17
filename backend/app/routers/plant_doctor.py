@@ -33,7 +33,7 @@ async def analyze_plant(
     crop_hint: str = Form(default="", max_length=80),
     symptoms_text: str = Form(default="", max_length=1000),
     environment_notes: str = Form(default="", max_length=1000),
-    ai_execution_mode: str = Form(default="hybrid"),
+    ai_execution_mode: str = Form(default="auto"),
     language: str = Form(default="en-IN", max_length=12),
     farm_id: Optional[int] = Form(default=None),
     db: Session = Depends(get_db),

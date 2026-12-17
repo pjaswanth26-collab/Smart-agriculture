@@ -17,7 +17,7 @@ export default function DiseaseScreening() {
   const [symptoms, setSymptoms] = useState('')
   const [environment, setEnvironment] = useState('')
   const [part, setPart] = useState('leaf')
-  const [mode, setMode] = useState('hybrid')
+  const [mode, setMode] = useState('auto')
   const [language, setLanguage] = useState(() => {
     const saved = getAssistantLanguage(readLanguagePreference().language)
     return reportLanguages.includes(saved) ? saved.speech : 'en-IN'
@@ -120,18 +120,22 @@ export default function DiseaseScreening() {
             </label>
             <label className="block font-medium">Analysis mode
               <select value={mode} onChange={event => setMode(event.target.value)} className={`form-control-contrast ${field}`}>
+                <option value="auto">Automatic image analysis</option>
                 <option value="hybrid">Gemini image analysis</option>
+                <option value="ollama">Ollama local image analysis</option>
                 <option value="local">Local photo quality checks</option>
               </select>
             </label>
-            {mode === 'hybrid' && (
+            {mode !== 'local' && (
               <label className="block font-medium">Report language
                 <select value={language} onChange={event => setLanguage(event.target.value)} className={`form-control-contrast ${field}`}>
                   {reportLanguages.map(item => <option key={item.code} value={item.speech}>{item.label}</option>)}
                 </select>
               </label>
             )}
-            {mode === 'hybrid' && <p className="text-xs text-stone-600 dark:text-zinc-300">When Gemini is configured, the photos and field notes are sent to Google for analysis.</p>}
+            {mode === 'auto' && <p className="text-xs text-stone-600 dark:text-zinc-300">Automatic uses Gemini when a key is configured and sends photos and notes to Google. Otherwise it uses the local vision model, which can take a minute or more. Start with one clear photo.</p>}
+            {mode === 'hybrid' && <p className="text-xs text-stone-600 dark:text-zinc-300">Photos and field notes are sent to Google for analysis.</p>}
+            {mode === 'ollama' && <p className="text-xs text-stone-600 dark:text-zinc-300">Photos stay on this computer. Start with one clear photo. Local analysis may take a minute or more.</p>}
             <button disabled={!files.length || loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-stone-200 px-4 py-2.5 font-semibold disabled:opacity-60 dark:bg-zinc-700">
               {loading ? <Loader2 size={16} className="animate-spin" /> : <ScanSearch size={16} />}
               {loading ? 'Checking photos…' : 'Analyze plant'}

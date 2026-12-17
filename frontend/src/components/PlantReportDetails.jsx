@@ -90,7 +90,8 @@ export default function PlantReportDetails({ report, reportId }) {
       </div>
       {voiceError && <p role="status" className="text-sm">{voiceError}</p>}
       <Section title="Health and visible symptoms">
-        <p>{health.summary || health.status}</p>
+        <p>{health.status}</p>
+        {health.summary && health.summary !== health.status && <p>{health.summary}</p>}
         <List items={health.visible_abnormalities} empty="No supported observations to list." />
       </Section>
       {groups.map(([title, findings], index) => (
