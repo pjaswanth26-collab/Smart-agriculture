@@ -62,45 +62,74 @@ input[type='range'] {
 }
 
 
-/* Unified black theme: every application panel is black, text stays readable.
-   This intentionally supersedes old light/dark Tailwind background utilities. */
+/* AgroNexa warm dark theme: black canvas, warm charcoal panels,
+   amber highlights and readable ivory text. */
 @layer utilities {
   html, body, #root {
-    background-color: #000000 !important;
-    color: #ffffff !important;
+    background-color: #0d0b0a !important;
+    color: #f8f1e7 !important;
     color-scheme: dark;
   }
-  #root :is(div, main, section, article, aside, nav, header, footer, form, fieldset, ul, ol, li, button, input, textarea, select, option) {
-    background-color: #000000 !important;
-    color: #ffffff !important;
+
+  /* Main structural surfaces remain black. */
+  #root :is(main, nav, header, footer, aside) {
+    background-color: #0d0b0a !important;
+    color: #f8f1e7 !important;
   }
+
+  /* Cards and sections are warm charcoal, not flat black. */
+  #root :is(section, article, form, fieldset),
+  #root div[class*="rounded-"][class*="bg-"],
+  #root div[class*="shadow-"][class*="bg-"] {
+    background-color: #211b17 !important;
+    border-color: #514034 !important;
+    color: #f8f1e7 !important;
+  }
+
+  /* Keep unstyled page wrappers transparent so panel depth remains visible. */
+  #root div[class*="bg-slate-50"],
+  #root div[class*="bg-white"]:not([class*="rounded-"]),
+  #root div[class*="bg-zinc-950"] {
+    background-color: #0d0b0a !important;
+  }
+
   #root :is(p, span, small, label, a, strong, em, li, td, th) {
-    color: #ffffff !important;
+    color: #f8f1e7 !important;
     opacity: 1 !important;
   }
   #root :is(h1, h2, h3, h4, h5, h6) {
-    color: #dc2626 !important;
+    color: #f59e0b !important;
     opacity: 1 !important;
   }
-  #root :is(input, textarea, select, button) {
-    border-color: #52525b !important;
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
+
+  #root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+    background-color: #30261f !important;
+    border-color: #8b6b4e !important;
+    color: #fff7ed !important;
+    -webkit-text-fill-color: #fff7ed !important;
+    color-scheme: dark;
   }
   #root select option {
-    color: #ffffff !important;
-    background-color: #000000 !important;
-    -webkit-text-fill-color: #ffffff !important;
+    background-color: #30261f !important;
+    color: #fff7ed !important;
+    -webkit-text-fill-color: #fff7ed !important;
   }
   #root :is(input, textarea)::placeholder {
-    color: #d4d4d8 !important;
+    color: #d6c2ad !important;
     opacity: 1 !important;
   }
-  #root :is(button, a):hover {
-    background-color: #18181b !important;
+
+  #root button {
+    background-color: #463022 !important;
+    border-color: #946e4d !important;
+    color: #fff7ed !important;
+    -webkit-text-fill-color: #fff7ed !important;
+  }
+  #root button:hover:not(:disabled) {
+    background-color: #654126 !important;
   }
   #root :is(button, input, textarea, select):focus-visible {
-    outline: 2px solid #dc2626 !important;
+    outline: 2px solid #f59e0b !important;
     outline-offset: 2px;
   }
 }
