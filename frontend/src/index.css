@@ -62,37 +62,45 @@ input[type='range'] {
 }
 
 
-/* Readable typography: dark text on light surfaces, white on dark surfaces. */
-@layer base {
-  body { color: #111111; }
-  h1, h2, h3, h4, h5, h6 { color: #dc2626; }
-  .dark body { color: #ffffff; }
-}
-
-/* Correct legacy utility text colors without hiding light-background copy. */
+/* Unified black theme: every application panel is black, text stays readable.
+   This intentionally supersedes old light/dark Tailwind background utilities. */
 @layer utilities {
-  :root:not(.dark) p,
-  :root:not(.dark) small,
-  :root:not(.dark) label,
-  :root:not(.dark) li {
-    color: #111111 !important;
+  html, body, #root {
+    background-color: #000000 !important;
+    color: #ffffff !important;
+    color-scheme: dark;
   }
-  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-stone-50, .bg-gray-50, .bg-zinc-50)
-    :is(p, span, small, label, li) {
-    color: #111111 !important;
+  #root :is(div, main, section, article, aside, nav, header, footer, form, fieldset, ul, ol, li, button, input, textarea, select, option) {
+    background-color: #000000 !important;
+    color: #ffffff !important;
+  }
+  #root :is(p, span, small, label, a, strong, em, li, td, th) {
+    color: #ffffff !important;
     opacity: 1 !important;
   }
-  :root:not(.dark) :is(h1, h2, h3, h4, h5, h6) { color: #dc2626 !important; }
-  select.form-control-contrast, select.form-control-contrast option {
-    color: #111111 !important;
-    -webkit-text-fill-color: #111111 !important;
-    background-color: #ffffff !important;
-    color-scheme: light;
+  #root :is(h1, h2, h3, h4, h5, h6) {
+    color: #dc2626 !important;
+    opacity: 1 !important;
   }
-  :root:not(.dark) button[class*="bg-zinc-8"],
-  :root:not(.dark) button[class*="bg-zinc-9"],
-  :root:not(.dark) button[class*="bg-emerald-7"],
-  :root:not(.dark) button[class*="bg-red-"] {
+  #root :is(input, textarea, select, button) {
+    border-color: #52525b !important;
     color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+  }
+  #root select option {
+    color: #ffffff !important;
+    background-color: #000000 !important;
+    -webkit-text-fill-color: #ffffff !important;
+  }
+  #root :is(input, textarea)::placeholder {
+    color: #d4d4d8 !important;
+    opacity: 1 !important;
+  }
+  #root :is(button, a):hover {
+    background-color: #18181b !important;
+  }
+  #root :is(button, input, textarea, select):focus-visible {
+    outline: 2px solid #dc2626 !important;
+    outline-offset: 2px;
   }
 }
