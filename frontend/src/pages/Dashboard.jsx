@@ -195,7 +195,7 @@ export default function Dashboard() {
   ]
 
   return (
-    <main className="min-h-screen space-y-5 rounded-2xl bg-[#061e16] p-3 text-emerald-50 sm:space-y-6 sm:p-5 lg:p-6">
+    <main className="ag-dashboard min-h-screen space-y-5 rounded-2xl bg-[#061e16] p-3 text-emerald-50 sm:space-y-6 sm:p-5 lg:p-6">
 
       {/* Welcome Banner - Reduced Height */}
       <section className="relative min-h-[170px] overflow-hidden rounded-2xl border border-emerald-100/10 bg-gradient-to-r from-[#42b985] via-[#16845a] to-[#075238] p-5 shadow-xl sm:min-h-[180px] sm:p-6">
