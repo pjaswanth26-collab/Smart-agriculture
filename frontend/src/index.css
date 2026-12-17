@@ -102,3 +102,16 @@ input[type='range'] {
     opacity: 0.75;
   }
 }
+
+
+/* Small supporting text becomes black only on light/white panels.
+   Red headings and white text on dark panels remain unchanged. */
+@layer utilities {
+  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50, .bg-neutral-50)
+    :is(small, .text-xs, .text-sm, .text-\\[10px\\], .text-\\[11px\\], .text-\\[12px\\], .text-\\[13px\\], .text-\\[14px\\]),
+  :root:not(.dark) :is(small, .text-xs, .text-sm)[class*="bg-white"],
+  :root:not(.dark) :is(small, .text-xs, .text-sm)[class*="bg-slate-50"],
+  :root:not(.dark) :is(small, .text-xs, .text-sm)[class*="bg-gray-50"] {
+    color: #000000 !important;
+  }
+}
