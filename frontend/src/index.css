@@ -62,74 +62,91 @@ input[type='range'] {
 }
 
 
-/* AgroNexa warm dark theme: black canvas, warm charcoal panels,
-   amber highlights and readable ivory text. */
+/* Warm Light / Dark themes. Existing Navbar and Settings switches control .dark.
+   Scope overrides to the selected theme so light mode is never forced dark. */
 @layer utilities {
-  html, body, #root {
-    background-color: #0d0b0a !important;
-    color: #f8f1e7 !important;
+  :root:not(.dark) {
+    color-scheme: light;
+    --ag-page: #faf3e8;
+    --ag-panel: #fffaf2;
+    --ag-text: #24180f;
+    --ag-muted: #604c3b;
+    --ag-heading: #9a4b08;
+    --ag-border: #d8bfa6;
+    --ag-input: #fffdf8;
+    --ag-button: #704321;
+    --ag-button-hover: #925728;
+  }
+  :root.dark {
     color-scheme: dark;
+    --ag-page: #0d0b0a;
+    --ag-panel: #211b17;
+    --ag-text: #f8f1e7;
+    --ag-muted: #e0cbb7;
+    --ag-heading: #f59e0b;
+    --ag-border: #514034;
+    --ag-input: #30261f;
+    --ag-button: #463022;
+    --ag-button-hover: #654126;
   }
 
-  /* Main structural surfaces remain black. */
+  html, body, #root {
+    background-color: var(--ag-page) !important;
+    color: var(--ag-text) !important;
+  }
   #root :is(main, nav, header, footer, aside) {
-    background-color: #0d0b0a !important;
-    color: #f8f1e7 !important;
+    background-color: var(--ag-page) !important;
+    color: var(--ag-text) !important;
   }
-
-  /* Cards and sections are warm charcoal, not flat black. */
   #root :is(section, article, form, fieldset),
   #root div[class*="rounded-"][class*="bg-"],
   #root div[class*="shadow-"][class*="bg-"] {
-    background-color: #211b17 !important;
-    border-color: #514034 !important;
-    color: #f8f1e7 !important;
+    background-color: var(--ag-panel) !important;
+    border-color: var(--ag-border) !important;
+    color: var(--ag-text) !important;
   }
-
-  /* Keep unstyled page wrappers transparent so panel depth remains visible. */
   #root div[class*="bg-slate-50"],
   #root div[class*="bg-white"]:not([class*="rounded-"]),
   #root div[class*="bg-zinc-950"] {
-    background-color: #0d0b0a !important;
+    background-color: var(--ag-page) !important;
   }
-
   #root :is(p, span, small, label, a, strong, em, li, td, th) {
-    color: #f8f1e7 !important;
+    color: var(--ag-text) !important;
     opacity: 1 !important;
   }
   #root :is(h1, h2, h3, h4, h5, h6) {
-    color: #f59e0b !important;
+    color: var(--ag-heading) !important;
     opacity: 1 !important;
   }
-
   #root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
-    background-color: #30261f !important;
-    border-color: #8b6b4e !important;
-    color: #fff7ed !important;
-    -webkit-text-fill-color: #fff7ed !important;
-    color-scheme: dark;
+    background-color: var(--ag-input) !important;
+    border-color: var(--ag-border) !important;
+    color: var(--ag-text) !important;
+    -webkit-text-fill-color: var(--ag-text) !important;
   }
   #root select option {
-    background-color: #30261f !important;
-    color: #fff7ed !important;
-    -webkit-text-fill-color: #fff7ed !important;
+    background-color: var(--ag-input) !important;
+    color: var(--ag-text) !important;
+    -webkit-text-fill-color: var(--ag-text) !important;
   }
   #root :is(input, textarea)::placeholder {
-    color: #d6c2ad !important;
+    color: var(--ag-muted) !important;
     opacity: 1 !important;
   }
-
   #root button {
-    background-color: #463022 !important;
-    border-color: #946e4d !important;
+    background-color: var(--ag-button) !important;
+    border-color: var(--ag-border) !important;
     color: #fff7ed !important;
     -webkit-text-fill-color: #fff7ed !important;
   }
+  #root button :is(span, small) {
+    color: #fff7ed !important;
+  }
   #root button:hover:not(:disabled) {
-    background-color: #654126 !important;
+    background-color: var(--ag-button-hover) !important;
   }
   #root :is(button, input, textarea, select):focus-visible {
-    outline: 2px solid #f59e0b !important;
+    outline: 2px solid var(--ag-heading) !important;
     outline-offset: 2px;
   }
 }
