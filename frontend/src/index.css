@@ -150,3 +150,30 @@ input[type='range'] {
     outline-offset: 2px;
   }
 }
+
+
+/* Dashboard Smart Farming Tools: preserve legibility in both themes.
+   The cards use a dark green background, so their text must not inherit
+   the warm light theme's dark brown foreground. */
+@layer utilities {
+  #root a.dashboard-module-card {
+    background-color: #103b2b !important;
+    border-color: #4c7863 !important;
+    color: #fff7ed !important;
+  }
+  #root a.dashboard-module-card:hover {
+    background-color: #164a34 !important;
+  }
+  #root a.dashboard-module-card h3 {
+    color: #ffcf83 !important;
+  }
+  #root a.dashboard-module-card p,
+  #root a.dashboard-module-card span {
+    color: #f8f1e7 !important;
+    opacity: 1 !important;
+  }
+  #root a.dashboard-module-card > div:first-child {
+    background-color: #fff7ed !important;
+    color: #103b2b !important;
+  }
+}
