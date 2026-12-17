@@ -546,18 +546,51 @@ def test_voice_transcription_requires_sign_in_and_handles_empty_results(monkeypa
 
 
 def test_local_kannada_voice_requires_sign_in_and_returns_audio(monkeypatch):
-    from app.services import kannada_voice
+    from app.services import local_voice
 
     path = "/api/ai/speak-kannada"
     question = {"text": "ನಮಸ್ಕಾರ"}
     assert client.post(path, json=question, headers={"Authorization": ""}).status_code == 401
-    monkeypatch.setattr(kannada_voice, "available", lambda: False)
+    monkeypatch.setattr(local_voice, "available", lambda locale: False)
     assert client.post(path, json=question).status_code == 503
-    monkeypatch.setattr(kannada_voice, "available", lambda: True)
-    monkeypatch.setattr(kannada_voice, "synthesize", lambda text: b"RIFF-test")
+    monkeypatch.setattr(local_voice, "available", lambda locale: locale == "kn-IN")
+    monkeypatch.setattr(local_voice, "synthesize", lambda text, locale: b"RIFF-test")
     result = client.post(path, json=question)
     assert result.headers["content-type"] == "audio/wav"
     assert result.content == b"RIFF-test"
+
+
+@pytest.mark.parametrize(("locale", "text"), [
+    ("te-IN", "మట్టిలో తేమను చూడండి."),
+    ("hi-IN", "मिट्टी की नमी देखें।"),
+    ("ta-IN", "மண்ணின் ஈரத்தைச் சரிபாருங்கள்."),
+])
+def test_local_voice_routes_to_selected_language(monkeypatch, locale, text):
+    from app.services import local_voice
+
+    monkeypatch.setattr(local_voice, "available", lambda value: value == locale)
+
+    def synthesize(value, voice):
+        assert (value, voice) == (text, locale)
+        return b"RIFF-language-test"
+
+    monkeypatch.setattr(local_voice, "synthesize", synthesize)
+    assert client.get("/api/ai/speech-status").json()["local_voices"] == [locale]
+    path = "/api/ai/speak"
+    payload = {"text": text, "language": locale}
+    assert client.post(path, json=payload, headers={"Authorization": ""}).status_code == 401
+    assert client.post(path, json={**payload, "language": "mr-IN"}).status_code == 422
+    result = client.post(path, json=payload)
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "audio/wav"
+    assert result.content == b"RIFF-language-test"
+
+
+def test_local_voice_rejects_text_in_another_script_before_loading_model():
+    from app.services import local_voice
+
+    with pytest.raises(ValueError, match="needs Tamil text"):
+        local_voice.synthesize("Check your soil.", "ta-IN")
 
 
 @pytest.mark.parametrize("code, locale, name, question, reply", [

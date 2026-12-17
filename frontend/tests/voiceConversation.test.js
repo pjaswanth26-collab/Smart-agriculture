@@ -146,7 +146,12 @@ test('local recording releases the microphone before transcription and chat', as
   f.spoken[0].onend()
 })
 
-test('the local Kannada voice plays without a system voice and releases audio on stop', async () => {
+for (const [locale, message] of [
+  ['kn-IN', 'ನಮಸ್ಕಾರ'],
+  ['te-IN', 'నమస్కారం'],
+  ['hi-IN', 'नमस्कार'],
+  ['ta-IN', 'வணக்கம்'],
+]) test(`the local ${locale} voice plays and releases audio on stop`, async () => {
   const f = fixture()
   delete f.browser.speechSynthesis
   const released = []
@@ -160,13 +165,14 @@ test('the local Kannada voice plays without a system voice and releases audio on
     async play() { this.played = true }
     pause() { this.paused = true }
   }
-  f.callbacks.hasKannadaVoice = () => true
-  f.callbacks.kannadaAudio = async text => {
-    assert.equal(text, 'ನಮಸ್ಕಾರ')
+  f.callbacks.hasLocalVoice = language => language === locale
+  f.callbacks.localVoiceAudio = async (text, language) => {
+    assert.equal(text, message)
+    assert.equal(language, locale)
     return new Blob(['audio'])
   }
   const voice = createVoiceConversation(f.browser, f.callbacks)
-  voice.play('ನಮಸ್ಕಾರ', 'kn-IN', 1)
+  voice.play(message, locale, 1)
   await Promise.resolve()
   assert.equal(audio.played, true)
   voice.stop()

@@ -113,7 +113,13 @@ For a local Kannada demonstration, run `ollama pull gemma3:4b`, start Ollama, an
 .\.venv\Scripts\python.exe -c 'from huggingface_hub import snapshot_download; snapshot_download("facebook/mms-tts-kan", local_dir="data/kannada-voice/native", allow_patterns=["*.json","model.safetensors"])'
 ```
 
-Restart AgroNexa, select **ಕನ್ನಡ (Kannada)**, and try **ಟೊಮೇಟೊ ಗಿಡಕ್ಕೆ ಯಾವಾಗ ನೀರು ಹಾಕಬೇಕು?**. Use **Read aloud** to retry if your browser blocks automatic audio. The local model is intended here for a school demonstration. Check its license before any other use. [Kannada MMS model](https://huggingface.co/facebook/mms-tts-kan).
+The same speech runtime can also use Telugu, Hindi, and Tamil voices. With those dependencies installed, download their model files from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -c 'from huggingface_hub import snapshot_download; voices={"te-IN":"tel","hi-IN":"hin","ta-IN":"tam"}; [snapshot_download("facebook/mms-tts-"+code,local_dir="data/local-voices/"+locale,allow_patterns=["*.json","model.safetensors","README.md"]) for locale,code in voices.items()]'
+```
+
+Restart AgroNexa, choose a language in **AI Assistant**, and keep **Voice Reply On**. Use **Read aloud** if the browser blocks automatic playback. These local voice models are licensed for noncommercial use. [Kannada model](https://huggingface.co/facebook/mms-tts-kan), [Telugu model](https://huggingface.co/facebook/mms-tts-tel), [Hindi model](https://huggingface.co/facebook/mms-tts-hin), [Tamil model](https://huggingface.co/facebook/mms-tts-tam).
 
 - SQLite database: `backend/agronexa.db` (created when the API starts).
 - Back up this file before moving or replacing a local database.

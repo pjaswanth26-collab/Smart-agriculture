@@ -8,7 +8,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { chatWithAgroNexa, fetchAIChatHistory, fetchKannadaAudio, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
+import { chatWithAgroNexa, fetchAIChatHistory, fetchLocalVoiceAudio, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
 import { LANGUAGES, getAssistantLanguage, readLanguagePreference, saveLanguagePreference } from '../utils/assistantLanguage'
 import { createVoiceConversation } from '../utils/voiceConversation'
@@ -41,8 +41,8 @@ export default function AgroNexaAI() {
   const [voiceError, setVoiceError] = useState('')
   const [localSpeechReady, setLocalSpeechReady] = useState(false)
   const [localSpeechLanguages, setLocalSpeechLanguages] = useState([])
-  const [localKannadaVoice, setLocalKannadaVoice] = useState(false)
-  const kannadaVoiceRef = useRef(false)
+  const [localVoiceLocales, setLocalVoiceLocales] = useState([])
+  const localVoicesRef = useRef(new Set())
   const [speechMode, setSpeechMode] = useState(null)
   const controller = useRef(null)
   const askRef = useRef(null)
@@ -58,7 +58,7 @@ export default function AgroNexaAI() {
   const localSpeechSupported = localSpeechReady && recordingSupported && localSpeechLanguages.includes(microphoneLanguage)
   const useLocalSpeech = localSpeechSupported && speechMode !== 'browser'
   const speechSupported = useLocalSpeech || browserSpeechSupported
-  const speechOutputSupported = localKannadaVoice || (Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined')
+  const speechOutputSupported = localVoiceLocales.length > 0 || (Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined')
 
   useEffect(() => {
     let active = true
@@ -77,8 +77,9 @@ export default function AgroNexaAI() {
     fetchSpeechStatus(request.signal).then(status => {
       setLocalSpeechReady(status.local_available === true)
       setLocalSpeechLanguages(Array.isArray(status.local_languages) ? status.local_languages : [])
-      kannadaVoiceRef.current = Boolean(window.Audio && status.local_voices?.includes('kn-IN'))
-      setLocalKannadaVoice(kannadaVoiceRef.current)
+      const locales = window.Audio && Array.isArray(status.local_voices) ? status.local_voices : []
+      localVoicesRef.current = new Set(locales.map(locale => locale.toLowerCase()))
+      setLocalVoiceLocales(locales)
     }).catch(() => {})
     return () => request.abort()
   }, [])
@@ -91,8 +92,8 @@ export default function AgroNexaAI() {
       ask: (question, isActive) => askRef.current(question, false, isActive, microphoneLanguageRef.current),
       describeError: getErrorMessage,
       transcribe: transcribeVoiceQuestion,
-      hasKannadaVoice: () => kannadaVoiceRef.current,
-      kannadaAudio: fetchKannadaAudio,
+      hasLocalVoice: locale => localVoicesRef.current.has(locale.toLowerCase()),
+      localVoiceAudio: fetchLocalVoiceAudio,
       browserSpeechFailed: () => setSpeechMode('local'),
     })
     return () => {

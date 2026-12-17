@@ -51,7 +51,7 @@ export function createVoiceConversation(browser, callbacks) {
     callbacks.state('error')
   }
 
-  async function speakLocally(reply, rate, resume) {
+  async function speakLocally(reply, language, rate, resume) {
     const request = new AbortController()
     let objectUrl
     let audio
@@ -66,9 +66,10 @@ export function createVoiceConversation(browser, callbacks) {
     }
     cancelLocalPlayback = release
     callbacks.state('speaking')
-    audioTimer = setTimeout(() => fail('Kannada audio took too long. The answer is available in chat.'), 120000)
+    audioTimer = setTimeout(() => fail('Audio playback took too long. The answer is available in chat.'), 120000)
     try {
-      const blob = await callbacks.kannadaAudio(reply.slice(0, 650), request.signal)
+      const text = Array.from(reply).slice(0, 650).join('')
+      const blob = await callbacks.localVoiceAudio(text, language, request.signal)
       if (playback !== request) return
       objectUrl = browser.URL.createObjectURL(blob)
       audio = new browser.Audio(objectUrl)
@@ -83,18 +84,18 @@ export function createVoiceConversation(browser, callbacks) {
         if (continuous && resume) resumeTimer = setTimeout(resume, 300)
       }
       audio.onerror = () => {
-        if (playback === request) fail('Kannada audio could not play. The answer is available in chat.')
+        if (playback === request) fail('Audio could not play. The answer is available in chat.')
       }
       await audio.play()
     } catch {
-      if (playback === request) fail('Kannada audio could not play. Use Read aloud to retry or read the reply in chat.')
+      if (playback === request) fail('Audio could not play. Use Read aloud to retry or read the reply in chat.')
     }
   }
 
   function speak(reply, language, rate, resume) {
     if (recognition || closing) return fail('The microphone is still closing. Try audio playback again in a moment.')
-    if (language.toLowerCase() === 'kn-in' && callbacks.hasKannadaVoice?.() && browser.Audio) {
-      return speakLocally(reply, rate, resume)
+    if (callbacks.hasLocalVoice?.(language) && browser.Audio) {
+      return speakLocally(reply, language, rate, resume)
     }
     if (!synthesis || !browser.SpeechSynthesisUtterance) {
       fail('Spoken replies are unavailable in this browser. The answer is available in chat.')

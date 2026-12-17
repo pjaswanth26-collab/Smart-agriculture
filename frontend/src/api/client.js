@@ -180,8 +180,8 @@ export const chatWithAgroNexa = async (payload, signal) =>
 export const fetchSpeechStatus = async (signal) =>
   (await apiClient.get('/api/ai/speech-status', { signal })).data
 
-export const fetchKannadaAudio = async (text, signal) =>
-  (await apiClient.post('/api/ai/speak-kannada', { text }, { responseType: 'blob', signal, timeout: 45000 })).data
+export const fetchLocalVoiceAudio = async (text, language, signal) =>
+  (await apiClient.post('/api/ai/speak', { text, language }, { responseType: 'blob', signal, timeout: 45000 })).data
 
 export async function transcribeVoiceQuestion(audio, language, signal) {
   const form = new FormData()

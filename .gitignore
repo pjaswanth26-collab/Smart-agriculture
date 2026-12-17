@@ -18,6 +18,7 @@ backend/data/*.csv
 backend/data/*.h5
 backend/data/voice-whisper/
 backend/data/kannada-voice/
+backend/data/local-voices/
 
 # Node / Frontend
 frontend/node_modules/
