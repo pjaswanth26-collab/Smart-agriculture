@@ -84,7 +84,7 @@ Report sections distinguish visible symptoms from possible diseases, pests, and 
 
 ### Voice Assistant
 
-Open **AI Assistant** after signing in. Choose Kannada (kn-IN), Telugu (te-IN), Hindi (hi-IN), Tamil (ta-IN), Marathi (mr-IN), or English (en-IN). Type a question in your script or select **Start listening** and allow microphone access. You can switch languages during the conversation. The assistant saves the preference for your account in this browser and stores successful chat turns on the server.
+Open **AI Assistant** after signing in. Choose English or one of India’s 22 scheduled languages, including Kannada, Telugu, Hindi, Tamil, and Marathi. Type a question in your script or select **Start listening** and allow microphone access. You can switch languages during the conversation. The assistant saves the preference for your account in this browser and stores successful chat turns on the server.
 
 **Detect typed language automatically** asks the configured chat model to identify the language of the latest typed message and respond in that language. The microphone uses the last explicitly selected language. Use a Gemini, OpenAI, or Ollama model that can answer in the chosen language. If credentials are missing or the provider cannot answer, the assistant explains the issue and keeps the typed question in the composer. English can still return labeled guidance from the local tools.
 
@@ -92,7 +92,7 @@ The microphone uses the browser’s speech service or the server’s local Whisp
 
 **Interrupt and ask** stops playback and starts a new question. **Listen again after each spoken reply** starts a new listening turn after successful playback. You can stop the voice session or continue by typing. Browser speech recognition may send audio to the browser’s speech provider. In that mode, AgroNexa receives only the transcript.
 
-The backend and frontend tests cover all six language codes, provider response handling, conversation history, and speech routing with test doubles. To verify live behavior on a deployment, type and speak a question in each language with the configured chat provider and available browser voices. Try automatic text detection and deny microphone permission to confirm that text chat still works.
+Tests cover all 23 language choices, provider response handling, conversation history, and speech routing with test doubles. Real reply quality varies by chat model. Local microphone recording is offered only for language codes present in the installed Whisper model; other languages can use browser recognition where available. Spoken replies require a matching system voice or the optional local Kannada voice.
 
 If the browser speech service cannot listen, enable local Whisper transcription. In PowerShell from `backend/`:
 

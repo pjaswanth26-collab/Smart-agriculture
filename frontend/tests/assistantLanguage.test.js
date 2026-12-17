@@ -2,10 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { LANGUAGES, readLanguagePreference, saveLanguagePreference } from '../src/utils/assistantLanguage.js'
 
-test('restores all six language choices and keeps the microphone language in auto mode', () => {
+test('restores all 23 language choices and keeps the microphone language in auto mode', () => {
   const values = new Map([['user', '{"id":1}']])
   const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }
-  assert.deepEqual(LANGUAGES.map(item => item.speech), ['en-IN', 'kn-IN', 'te-IN', 'hi-IN', 'ta-IN', 'mr-IN'])
+  assert.equal(LANGUAGES.length, 23)
+  assert.equal(new Set(LANGUAGES.map(item => item.speech)).size, 23)
+  assert.ok(LANGUAGES.some(item => item.speech === 'sat-IN'))
   for (const { code } of LANGUAGES) {
     const selected = { language: code, microphoneLanguage: code }
     saveLanguagePreference(selected, storage)

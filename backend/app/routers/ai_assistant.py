@@ -46,7 +46,11 @@ def list_supported_languages() -> dict:
 
 @router.get("/speech-status")
 def speech_status(_: User = Depends(require_current_user)) -> dict:
-    return {"local_available": local_speech.available(), "local_voices": ["kn-IN"] if kannada_voice.available() else []}
+    return {
+        "local_available": local_speech.available(),
+        "local_languages": sorted(local_speech.available_languages() & SUPPORTED_LANGUAGES.keys()),
+        "local_voices": ["kn-IN"] if kannada_voice.available() else [],
+    }
 
 
 class KannadaSpeechRequest(BaseModel):
@@ -77,6 +81,8 @@ async def transcribe_question(
         raise HTTPException(422, "Select a supported speech language.")
     if not local_speech.available():
         raise HTTPException(503, "The local speech model is not installed on the server. You can type your question.")
+    if language not in local_speech.available_languages():
+        raise HTTPException(422, "The installed local speech model cannot listen in this language. Try browser speech or type your question.")
     limit = 4 * 1024 * 1024
     recording = await audio.read(limit + 1)
     if not recording or len(recording) > limit:
@@ -110,7 +116,7 @@ async def chat_with_agronexa(
     )
     language = normalize_language(payload.language)
     if language is None:
-        raise HTTPException(422, "Select one of the six supported assistant languages.")
+        raise HTTPException(422, "Select a supported language from the assistant language list.")
     try:
         result = await handle_ai_chat(
             db=db,

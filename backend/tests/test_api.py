@@ -464,6 +464,10 @@ def test_voice_transcription_requires_sign_in_and_handles_empty_results(monkeypa
     monkeypatch.setattr(local_speech, "available", lambda: False)
     assert client.post(path, files=clip).status_code == 503
     monkeypatch.setattr(local_speech, "available", lambda: True)
+    monkeypatch.setattr(local_speech, "available_languages", lambda: {"en"})
+    unavailable = client.post(path, files=clip, data={"language": "sat-IN"})
+    assert unavailable.status_code == 422
+    assert "cannot listen" in unavailable.json()["detail"]
     monkeypatch.setattr(local_speech, "transcribe", lambda audio, language: "")
     assert client.post(path, files=clip).status_code == 422
     monkeypatch.setattr(local_speech, "transcribe", lambda audio, language: "How can I prevent pests?")
@@ -492,6 +496,23 @@ def test_local_kannada_voice_requires_sign_in_and_returns_audio(monkeypatch):
     ("hi", "hi-IN", "Hindi", "टमाटर की सिंचाई कब करूँ?", "पहले मिट्टी की नमी देखें।"),
     ("ta", "ta-IN", "Tamil", "தக்காளிக்கு எப்போது தண்ணீர் விட வேண்டும்?", "முதலில் மண்ணின் ஈரத்தைப் பாருங்கள்."),
     ("mr", "mr-IN", "Marathi", "टोमॅटोला पाणी कधी द्यावे?", "आधी मातीतील ओलावा तपासा."),
+    ("as", "as-IN", "Assamese", "নমস্কাৰ", "নমস্কাৰ।"),
+    ("bn", "bn-IN", "Bengali", "নমস্কার", "নমস্কার।"),
+    ("brx", "brx-IN", "Bodo", "खुलुमबाय", "खुलुमबाय।"),
+    ("doi", "doi-IN", "Dogri", "नमस्कार", "नमस्कार।"),
+    ("gu", "gu-IN", "Gujarati", "નમસ્તે", "નમસ્તે."),
+    ("ks", "ks-IN", "Kashmiri", "آداب", "آداب۔"),
+    ("kok", "kok-IN", "Konkani", "नमस्कार", "नमस्कार।"),
+    ("mai", "mai-IN", "Maithili", "प्रणाम", "प्रणाम।"),
+    ("ml", "ml-IN", "Malayalam", "നമസ്കാരം", "നമസ്കാരം."),
+    ("mni", "mni-IN", "Manipuri (Meitei)", "ꯈꯨꯔꯨꯝꯖꯔꯤ", "ꯈꯨꯔꯨꯝꯖꯔꯤ।"),
+    ("ne", "ne-IN", "Nepali", "नमस्ते", "नमस्ते।"),
+    ("or", "or-IN", "Odia", "ନମସ୍କାର", "ନମସ୍କାର।"),
+    ("pa", "pa-IN", "Punjabi", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ।"),
+    ("sa", "sa-IN", "Sanskrit", "नमस्ते", "नमस्ते।"),
+    ("sat", "sat-IN", "Santali", "ᱡᱚᱦᱟᱨ", "ᱡᱚᱦᱟᱨ।"),
+    ("sd", "sd-IN", "Sindhi", "سلام", "سلام۔"),
+    ("ur", "ur-IN", "Urdu", "آداب", "آداب۔"),
 ])
 def test_multilingual_chat_and_transcription_routing(monkeypatch, code, locale, name, question, reply):
     import json
@@ -544,6 +565,7 @@ def test_multilingual_chat_and_transcription_routing(monkeypatch, code, locale, 
         return question
 
     monkeypatch.setattr(local_speech, "available", lambda: True)
+    monkeypatch.setattr(local_speech, "available_languages", lambda: {code})
     monkeypatch.setattr(local_speech, "transcribe", transcribe)
     result = client.post(
         "/api/ai/transcribe", data={"language": locale},

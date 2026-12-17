@@ -5,6 +5,23 @@ export const LANGUAGES = [
   { code: 'hi', label: 'हिन्दी (Hindi)', speech: 'hi-IN' },
   { code: 'ta', label: 'தமிழ் (Tamil)', speech: 'ta-IN' },
   { code: 'mr', label: 'मराठी (Marathi)', speech: 'mr-IN' },
+  { code: 'as', label: 'অসমীয়া (Assamese)', speech: 'as-IN' },
+  { code: 'bn', label: 'বাংলা (Bengali)', speech: 'bn-IN' },
+  { code: 'brx', label: 'बर’ (Bodo)', speech: 'brx-IN' },
+  { code: 'doi', label: 'डोगरी (Dogri)', speech: 'doi-IN' },
+  { code: 'gu', label: 'ગુજરાતી (Gujarati)', speech: 'gu-IN' },
+  { code: 'ks', label: 'کٲشُر (Kashmiri)', speech: 'ks-IN' },
+  { code: 'kok', label: 'कोंकणी (Konkani)', speech: 'kok-IN' },
+  { code: 'mai', label: 'मैथिली (Maithili)', speech: 'mai-IN' },
+  { code: 'ml', label: 'മലയാളം (Malayalam)', speech: 'ml-IN' },
+  { code: 'mni', label: 'ꯃꯤꯇꯩ ꯂꯣꯟ (Manipuri)', speech: 'mni-IN' },
+  { code: 'ne', label: 'नेपाली (Nepali)', speech: 'ne-IN' },
+  { code: 'or', label: 'ଓଡ଼ିଆ (Odia)', speech: 'or-IN' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ (Punjabi)', speech: 'pa-IN' },
+  { code: 'sa', label: 'संस्कृतम् (Sanskrit)', speech: 'sa-IN' },
+  { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)', speech: 'sat-IN' },
+  { code: 'sd', label: 'سنڌي (Sindhi)', speech: 'sd-IN' },
+  { code: 'ur', label: 'اردو (Urdu)', speech: 'ur-IN' },
 ]
 
 const defaultPreference = { language: 'en', microphoneLanguage: 'en' }

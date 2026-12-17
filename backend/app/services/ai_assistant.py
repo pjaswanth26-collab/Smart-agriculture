@@ -27,6 +27,23 @@ SUPPORTED_LANGUAGES: Dict[str, Dict[str, str]] = {
     "hi": {"name": "Hindi", "speech_code": "hi-IN"},
     "ta": {"name": "Tamil", "speech_code": "ta-IN"},
     "mr": {"name": "Marathi", "speech_code": "mr-IN"},
+    "as": {"name": "Assamese", "speech_code": "as-IN"},
+    "bn": {"name": "Bengali", "speech_code": "bn-IN"},
+    "brx": {"name": "Bodo", "speech_code": "brx-IN"},
+    "doi": {"name": "Dogri", "speech_code": "doi-IN"},
+    "gu": {"name": "Gujarati", "speech_code": "gu-IN"},
+    "ks": {"name": "Kashmiri", "speech_code": "ks-IN"},
+    "kok": {"name": "Konkani", "speech_code": "kok-IN"},
+    "mai": {"name": "Maithili", "speech_code": "mai-IN"},
+    "ml": {"name": "Malayalam", "speech_code": "ml-IN"},
+    "mni": {"name": "Manipuri (Meitei)", "speech_code": "mni-IN"},
+    "ne": {"name": "Nepali", "speech_code": "ne-IN"},
+    "or": {"name": "Odia", "speech_code": "or-IN"},
+    "pa": {"name": "Punjabi", "speech_code": "pa-IN"},
+    "sa": {"name": "Sanskrit", "speech_code": "sa-IN"},
+    "sat": {"name": "Santali", "speech_code": "sat-IN"},
+    "sd": {"name": "Sindhi", "speech_code": "sd-IN"},
+    "ur": {"name": "Urdu", "speech_code": "ur-IN"},
 }
 
 
@@ -39,6 +56,23 @@ _REPLY_SCRIPTS = {
     "hi": r"[\u0904-\u0939]",
     "ta": r"[\u0B85-\u0BB9]",
     "mr": r"[\u0904-\u0939]",
+    "as": r"[\u0985-\u09B9\u09F0\u09F1]",
+    "bn": r"[\u0985-\u09B9]",
+    "brx": r"[\u0904-\u0939]",
+    "doi": r"[\u0904-\u0939]",
+    "gu": r"[\u0A85-\u0AB9]",
+    "ks": r"[\u0620-\u06D3\u0904-\u0939]",
+    "kok": r"[\u0904-\u0939]",
+    "mai": r"[\u0904-\u0939\U00011480-\U000114B2]",
+    "ml": r"[\u0D05-\u0D39]",
+    "mni": r"[\uABC0-\uABE2\u0985-\u09B9]",
+    "ne": r"[\u0904-\u0939]",
+    "or": r"[\u0B05-\u0B39]",
+    "pa": r"[\u0A05-\u0A39]",
+    "sa": r"[\u0904-\u0939]",
+    "sat": r"[\u1C5A-\u1C77\u0904-\u0939\u0985-\u09B9\u0B05-\u0B39]",
+    "sd": r"[\u0620-\u06D3\u0904-\u0939]",
+    "ur": r"[\u0620-\u06D3]",
 }
 
 
@@ -221,7 +255,7 @@ async def _call_configured_llm(
             "Detect the language of the latest farmer question, including romanized Indian languages. "
             f"Return the matching code on the first line: {choices}. "
             "Write the reply starting on the second line in that language’s usual script. "
-            "Return only UNSUPPORTED if the question is outside the six languages or cannot be identified."
+            "Return only UNSUPPORTED if the question is outside these languages or cannot be identified."
         )
     else:
         language_instruction = (
@@ -406,7 +440,7 @@ async def handle_ai_chat(
     clean_msg = sanitize_query(message)
     lang = normalize_language(language)
     if lang is None:
-        raise UnsupportedReplyLanguage("Select one of the six supported assistant languages.")
+        raise UnsupportedReplyLanguage("Select a language from the assistant language list.")
     allow_cloud = ai_execution_mode != "local"
     configured = bool(os.getenv("OLLAMA_BASE_URL", "").strip()) or (
         allow_cloud and any(os.getenv(key, "").strip() for key in ("GEMINI_API_KEY", "OPENAI_API_KEY"))

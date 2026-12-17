@@ -40,6 +40,7 @@ export default function AgroNexaAI() {
   const [transcript, setTranscript] = useState('')
   const [voiceError, setVoiceError] = useState('')
   const [localSpeechReady, setLocalSpeechReady] = useState(false)
+  const [localSpeechLanguages, setLocalSpeechLanguages] = useState([])
   const [localKannadaVoice, setLocalKannadaVoice] = useState(false)
   const kannadaVoiceRef = useRef(false)
   const [speechMode, setSpeechMode] = useState(null)
@@ -54,7 +55,7 @@ export default function AgroNexaAI() {
   const browserSpeechSupported = Boolean(SpeechRecognition)
   const recordingSupported = Boolean(window.navigator?.mediaDevices?.getUserMedia
     && window.MediaRecorder?.isTypeSupported?.('audio/webm;codecs=opus'))
-  const localSpeechSupported = localSpeechReady && recordingSupported
+  const localSpeechSupported = localSpeechReady && recordingSupported && localSpeechLanguages.includes(microphoneLanguage)
   const useLocalSpeech = localSpeechSupported && speechMode !== 'browser'
   const speechSupported = useLocalSpeech || browserSpeechSupported
   const speechOutputSupported = localKannadaVoice || (Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined')
@@ -75,6 +76,7 @@ export default function AgroNexaAI() {
     const request = new AbortController()
     fetchSpeechStatus(request.signal).then(status => {
       setLocalSpeechReady(status.local_available === true)
+      setLocalSpeechLanguages(Array.isArray(status.local_languages) ? status.local_languages : [])
       kannadaVoiceRef.current = Boolean(window.Audio && status.local_voices?.includes('kn-IN'))
       setLocalKannadaVoice(kannadaVoiceRef.current)
     }).catch(() => {})
@@ -202,7 +204,7 @@ export default function AgroNexaAI() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">AgroNexa AI Voice Assistant</h1>
           <p className="text-sm text-slate-500 dark:text-zinc-400">
-            Speak or chat in English, Kannada, Telugu, Hindi, Tamil, or Marathi with live farm & weather tools.
+            Chat in English or any of India’s 22 scheduled languages. Voice support depends on the speech engines available for your language.
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Agricultural knowledge answers may include dated references from AgroNexa’s local library; it is not a live official database.</p>
           {(!speechSupported || !speechOutputSupported) && (

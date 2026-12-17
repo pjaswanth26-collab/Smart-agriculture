@@ -1,7 +1,9 @@
 """On-device transcription for browsers without a working speech service."""
 
 import io
+import json
 import os
+import re
 from importlib.util import find_spec
 from pathlib import Path
 from threading import Lock
@@ -15,6 +17,21 @@ def available() -> bool:
     return find_spec("faster_whisper") is not None and all(
         (MODEL_DIR / filename).is_file() for filename in ("model.bin", "tokenizer.json", "config.json")
     )
+
+
+def available_languages() -> set[str]:
+    """Read the actual installed Whisper model's language tokens."""
+    if not available():
+        return set()
+    try:
+        tokenizer = json.loads((MODEL_DIR / "tokenizer.json").read_text(encoding="utf-8"))
+        return {
+            match.group(1)
+            for token in tokenizer.get("added_tokens", [])
+            if (match := re.fullmatch(r"<\|([a-z]{2,3})\|>", token["content"]))
+        }
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
 
 
 def transcribe(audio: bytes, language: str) -> str:
