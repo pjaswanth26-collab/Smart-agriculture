@@ -62,56 +62,43 @@ input[type='range'] {
 }
 
 
-/* AgroNexa red-and-white typography palette.
-   Keep light surfaces readable in red, dark surfaces readable in white. */
+/* AgroNexa readable red, white and black typography.
+   Avoid global color overrides: they hide labels on controls and buttons. */
 @layer utilities {
-  body, body * {
+  h1, h2, h3, h4, h5, h6 {
     color: #dc2626 !important;
   }
 
-  /* White text on red or dark interactive surfaces. */
-  :is(button, a, span, p, div, label, strong, small, h1, h2, h3, h4, h5, h6)[class*="bg-red-"],
-  [class*="bg-red-"] :is(span, p, label, strong, small, h1, h2, h3, h4, h5, h6),
-  :is(button, a, span, p, div, label, strong, small, h1, h2, h3, h4, h5, h6)[class*="bg-rose-"],
-  [class*="bg-rose-"] :is(span, p, label, strong, small, h1, h2, h3, h4, h5, h6),
-  :is(button, a, span, p, div, label, strong, small, h1, h2, h3, h4, h5, h6)[class*="bg-slate-8"],
-  [class*="bg-slate-8"] :is(span, p, label, strong, small, h1, h2, h3, h4, h5, h6),
-  :is(button, a, span, p, div, label, strong, small, h1, h2, h3, h4, h5, h6)[class*="bg-slate-9"],
-  [class*="bg-slate-9"] :is(span, p, label, strong, small, h1, h2, h3, h4, h5, h6),
-  :is(button, a, span, p, div, label, strong, small, h1, h2, h3, h4, h5, h6)[class*="bg-zinc-9"],
-  [class*="bg-zinc-9"] :is(span, p, label, strong, small, h1, h2, h3, h4, h5, h6) {
-    color: #ffffff !important;
+  /* Smaller supporting copy is black on light panels only. */
+  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50)
+    :is(small, .text-xs, .text-sm):not(button):not(select):not(input),
+  :root:not(.dark) :is(.text-xs, .text-sm):not(button):not(select):not(input)[class~="bg-white"] {
+    color: #000000;
   }
 
-  .dark body, .dark body * {
-    color: #ffffff !important;
-  }
-
-  .dark :is(h1, h2, h3, h4, h5, h6),
-  :is(h1, h2, h3, h4, h5, h6) {
-    color: #dc2626 !important;
-  }
-
-  /* Preserve contrast in form fields in both themes. */
-  input, textarea, select, option {
-    color: #dc2626 !important;
+  /* White form controls must always show readable dark labels and options. */
+  select.form-control-contrast,
+  select.form-control-contrast option,
+  input.form-control-contrast,
+  textarea.form-control-contrast {
+    color: #111827 !important;
     background-color: #ffffff !important;
+    -webkit-text-fill-color: #111827;
+    color-scheme: light;
   }
-  input::placeholder, textarea::placeholder {
-    color: #dc2626 !important;
+
+  select.form-control-contrast:disabled {
+    color: #374151 !important;
     opacity: 0.75;
   }
-}
 
-
-/* Small supporting text becomes black only on light/white panels.
-   Red headings and white text on dark panels remain unchanged. */
-@layer utilities {
-  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50, .bg-neutral-50)
-    :is(small, .text-xs, .text-sm, .text-\\[10px\\], .text-\\[11px\\], .text-\\[12px\\], .text-\\[13px\\], .text-\\[14px\\]),
-  :root:not(.dark) :is(small, .text-xs, .text-sm)[class*="bg-white"],
-  :root:not(.dark) :is(small, .text-xs, .text-sm)[class*="bg-slate-50"],
-  :root:not(.dark) :is(small, .text-xs, .text-sm)[class*="bg-gray-50"] {
-    color: #000000 !important;
+  /* Preserve white lettering on dark action buttons. */
+  button[class*="bg-zinc-8"],
+  button[class*="bg-zinc-9"],
+  button[class*="bg-slate-8"],
+  button[class*="bg-slate-9"],
+  button[class*="bg-emerald-7"],
+  button[class*="bg-red-"] {
+    color: #ffffff !important;
   }
 }
