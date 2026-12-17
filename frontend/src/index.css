@@ -177,3 +177,29 @@ input[type='range'] {
     color: #103b2b !important;
   }
 }
+
+/* Banner buttons have intentionally different surfaces; never force
+   the generic theme's dark text onto the pale recommendation button. */
+@layer utilities {
+  #root a.dashboard-explore-btn,
+  #root a.dashboard-explore-btn:hover {
+    background-color: #e2f0bd !important;
+    color: #17432e !important;
+    opacity: 1 !important;
+  }
+  #root a.dashboard-explore-btn :is(span, strong, small) {
+    color: #17432e !important;
+    opacity: 1 !important;
+  }
+  #root a.dashboard-manage-btn {
+    background-color: #17694b !important;
+    color: #ffffff !important;
+    border-color: #a5e1c7 !important;
+  }
+  #root a.dashboard-manage-btn:hover {
+    background-color: #12583f !important;
+  }
+  #root a.dashboard-manage-btn :is(span, strong, small) {
+    color: #ffffff !important;
+  }
+}
