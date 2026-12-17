@@ -73,7 +73,7 @@ export default function DiseaseScreening() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight !text-red-600">Plant Doctor</h1>
-          <p className="mt-1 text-sm !text-black dark:!text-white opacity-100">Identify a plant and review signs of disease, pests, and nutrient stress.</p>
+          <p className="mt-1 text-sm !text-black opacity-100">Identify a plant and review signs of disease, pests, and nutrient stress.</p>
         </div>
         <Link className="text-sm underline underline-offset-4" to="/reports">Saved reports and follow-ups</Link>
       </header>
