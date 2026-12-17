@@ -8,7 +8,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { chatWithAgroNexa, fetchAIChatHistory, fetchLocalVoiceAudio, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
+import { chatWithAgroNexa, fetchAIChatHistory, fetchLocalVoiceAudio, fetchOnlineVoiceAudio, fetchSpeechStatus, getErrorMessage, transcribeVoiceQuestion } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
 import { LANGUAGES, getAssistantLanguage, readLanguagePreference, saveLanguagePreference } from '../utils/assistantLanguage'
 import { createVoiceConversation } from '../utils/voiceConversation'
@@ -42,7 +42,11 @@ export default function AgroNexaAI() {
   const [localSpeechReady, setLocalSpeechReady] = useState(false)
   const [localSpeechLanguages, setLocalSpeechLanguages] = useState([])
   const [localVoiceLocales, setLocalVoiceLocales] = useState([])
+  const [onlineVoiceLocales, setOnlineVoiceLocales] = useState([])
+  const [voiceSource, setVoiceSource] = useState('local')
   const localVoicesRef = useRef(new Set())
+  const onlineVoicesRef = useRef(new Set())
+  const voiceSourceRef = useRef('local')
   const [speechMode, setSpeechMode] = useState(null)
   const controller = useRef(null)
   const askRef = useRef(null)
@@ -58,7 +62,12 @@ export default function AgroNexaAI() {
   const localSpeechSupported = localSpeechReady && recordingSupported && localSpeechLanguages.includes(microphoneLanguage)
   const useLocalSpeech = localSpeechSupported && speechMode !== 'browser'
   const speechSupported = useLocalSpeech || browserSpeechSupported
-  const speechOutputSupported = localVoiceLocales.length > 0 || (Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined')
+  const speechOutputSupported = localVoiceLocales.length > 0 || (voiceSource === 'online' && onlineVoiceLocales.length > 0)
+    || (Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance !== 'undefined')
+
+  const canSelectOnlineVoice = language === 'auto'
+    ? onlineVoiceLocales.length > 0
+    : onlineVoiceLocales.includes(getAssistantLanguage(language)?.speech)
 
   useEffect(() => {
     let active = true
@@ -78,8 +87,11 @@ export default function AgroNexaAI() {
       setLocalSpeechReady(status.local_available === true)
       setLocalSpeechLanguages(Array.isArray(status.local_languages) ? status.local_languages : [])
       const locales = window.Audio && Array.isArray(status.local_voices) ? status.local_voices : []
+      const online = window.Audio && Array.isArray(status.online_voices) ? status.online_voices : []
       localVoicesRef.current = new Set(locales.map(locale => locale.toLowerCase()))
+      onlineVoicesRef.current = new Set(online.map(locale => locale.toLowerCase()))
       setLocalVoiceLocales(locales)
+      setOnlineVoiceLocales(online)
     }).catch(() => {})
     return () => request.abort()
   }, [])
@@ -92,8 +104,11 @@ export default function AgroNexaAI() {
       ask: (question, isActive) => askRef.current(question, false, isActive, microphoneLanguageRef.current),
       describeError: getErrorMessage,
       transcribe: transcribeVoiceQuestion,
-      hasLocalVoice: locale => localVoicesRef.current.has(locale.toLowerCase()),
-      localVoiceAudio: fetchLocalVoiceAudio,
+      serverVoice: locale => {
+        const key = locale.toLowerCase()
+        if (voiceSourceRef.current === 'online' && onlineVoicesRef.current.has(key)) return fetchOnlineVoiceAudio
+        return localVoicesRef.current.has(key) ? fetchLocalVoiceAudio : null
+      },
       browserSpeechFailed: () => setSpeechMode('local'),
     })
     return () => {
@@ -170,6 +185,16 @@ export default function AgroNexaAI() {
     const next = { language: value, microphoneLanguage: value === 'auto' ? microphoneLanguage : value }
     setPreference(next)
     saveLanguagePreference(next)
+    if (value !== 'auto' && !onlineVoiceLocales.includes(getAssistantLanguage(value)?.speech)) {
+      voiceSourceRef.current = 'local'
+      setVoiceSource('local')
+    }
+  }
+
+  function changeVoiceSource(value) {
+    stopVoice()
+    voiceSourceRef.current = value
+    setVoiceSource(value)
   }
 
   function startListening() {
@@ -205,7 +230,7 @@ export default function AgroNexaAI() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">AgroNexa AI Voice Assistant</h1>
           <p className="text-sm text-slate-500 dark:text-zinc-400">
-            Chat in English or any of India’s 22 scheduled languages. Voice support depends on the speech engines available for your language.
+            Chat in English and 21 Indian languages. Voice support depends on the speech engines available for your language.
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Agricultural knowledge answers may include dated references from AgroNexa’s local library; it is not a live official database.</p>
           {(!speechSupported || !speechOutputSupported) && (
@@ -312,6 +337,21 @@ export default function AgroNexaAI() {
               onChange={event => setSpeechRate(Number(event.target.value))} />
           </label>
         </div>
+        {canSelectOnlineVoice && (
+          <div className="space-y-1 text-sm">
+            <label className="flex flex-wrap items-center gap-2">Reply voice
+              <select value={voiceSource} onChange={event => changeVoiceSource(event.target.value)} disabled={busy}
+                aria-describedby="assistant-online-voice-note"
+                className="form-control-contrast rounded border border-stone-400 px-2 py-1">
+                <option value="local">Local voice</option>
+                <option value="online">Microsoft neural voice (online)</option>
+              </select>
+            </label>
+            <p id="assistant-online-voice-note" className="text-xs text-stone-600 dark:text-zinc-300">
+              The online voice sends the reply text to Microsoft for playback and requires internet.
+            </p>
+          </div>
+        )}
         <p className="text-xs text-stone-600 dark:text-zinc-300">
           {useLocalSpeech
             ? 'Press Start listening, speak, then press Finish and send. AgroNexa sends the recording to its server for local transcription and saves only the text. Recording ends after 25 seconds.'
@@ -355,7 +395,7 @@ export default function AgroNexaAI() {
                   {m.role === 'assistant' && (
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-zinc-300">
                       {m.provider && <span>{m.provider === 'Grounded Local Tool Engine' ? 'Local fallback · English' : m.provider}</span>}
-                      {speechOutputSupported && (
+                      {speechOutputSupported && (m.speech_code || getAssistantLanguage(m.language)) && (
                         <button type="button" disabled={busy} className="underline underline-offset-4"
                           onClick={() => speaking ? stopVoice() : controller.current.play(m.content, m.speech_code || getAssistantLanguage(m.language)?.speech || 'en-IN', speechRate)}>
                           {speaking ? 'Stop audio' : 'Read aloud'}

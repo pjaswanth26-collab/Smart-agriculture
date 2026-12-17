@@ -593,6 +593,31 @@ def test_local_voice_rejects_text_in_another_script_before_loading_model():
         local_voice.synthesize("Check your soil.", "ta-IN")
 
 
+@pytest.mark.parametrize("locale", ["te-IN", "hi-IN", "ta-IN", "kn-IN"])
+def test_online_voice_is_opt_in_and_routes_the_selected_language(monkeypatch, locale):
+    from app.services import online_voice
+
+    path = "/api/ai/speak-online"
+    payload = {"text": "Synthetic sample NPK.", "language": locale}
+    monkeypatch.setattr(online_voice, "enabled", lambda: False)
+    assert client.post(path, json=payload).status_code == 503
+    assert client.get("/api/ai/speech-status").json()["online_voices"] == []
+    monkeypatch.setattr(online_voice, "enabled", lambda: True)
+
+    async def synthesize(text, voice_locale):
+        assert (text, voice_locale) == (payload["text"], locale)
+        return b"test-mp3"
+
+    monkeypatch.setattr(online_voice, "synthesize", synthesize)
+    assert client.post(path, json=payload, headers={"Authorization": ""}).status_code == 401
+    assert client.post(path, json={**payload, "language": "ur-IN"}).status_code == 422
+    result = client.post(path, json=payload)
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "audio/mpeg"
+    assert result.headers["cache-control"] == "no-store"
+    assert result.content == b"test-mp3"
+
+
 @pytest.mark.parametrize("code, locale, name, question, reply", [
     ("en", "en-IN", "English", "How do I care for tomato plants?", "Check the soil before watering."),
     ("kn", "kn-IN", "Kannada", "ಟೊಮೇಟೊ ಗಿಡಕ್ಕೆ ನೀರು ಯಾವಾಗ ಕೊಡಬೇಕು?", "ಮಣ್ಣಿನ ತೇವವನ್ನು ಮೊದಲು ನೋಡಿ."),
@@ -616,7 +641,6 @@ def test_local_voice_rejects_text_in_another_script_before_loading_model():
     ("sa", "sa-IN", "Sanskrit", "नमस्ते", "नमस्ते।"),
     ("sat", "sat-IN", "Santali", "ᱡᱚᱦᱟᱨ", "ᱡᱚᱦᱟᱨ।"),
     ("sd", "sd-IN", "Sindhi", "سلام", "سلام۔"),
-    ("ur", "ur-IN", "Urdu", "آداب", "آداب۔"),
 ])
 def test_multilingual_chat_and_transcription_routing(monkeypatch, code, locale, name, question, reply):
     import json
@@ -686,7 +710,8 @@ def test_unsupported_language_and_auto_detection_are_reported(monkeypatch):
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(ai_assistant, "_call_configured_llm", unsupported)
-    for language in ("auto", "fr-FR"):
+    assert "ur" not in client.get("/api/ai/languages").json()["languages"]
+    for language in ("auto", "fr-FR", "ur-IN"):
         result = client.post("/api/ai/chat", json={
             "language": language, "message": "Comment irriguer le blé?", "session_id": "unsupported",
         })

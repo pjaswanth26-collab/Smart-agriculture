@@ -43,7 +43,6 @@ SUPPORTED_LANGUAGES: Dict[str, Dict[str, str]] = {
     "sa": {"name": "Sanskrit", "speech_code": "sa-IN"},
     "sat": {"name": "Santali", "speech_code": "sat-IN"},
     "sd": {"name": "Sindhi", "speech_code": "sd-IN"},
-    "ur": {"name": "Urdu", "speech_code": "ur-IN"},
 }
 
 
@@ -72,7 +71,6 @@ _REPLY_SCRIPTS = {
     "sa": r"[\u0904-\u0939]",
     "sat": r"[\u1C5A-\u1C77\u0904-\u0939\u0985-\u09B9\u0B05-\u0B39]",
     "sd": r"[\u0620-\u06D3\u0904-\u0939]",
-    "ur": r"[\u0620-\u06D3]",
 }
 
 
@@ -255,6 +253,7 @@ async def _call_configured_llm(
             "Detect the language of the latest farmer question, including romanized Indian languages. "
             f"Return the matching code on the first line: {choices}. "
             "Write the reply starting on the second line in that language’s usual script. "
+            "Urdu is unsupported, even though its script overlaps with supported languages. "
             "Return only UNSUPPORTED if the question is outside these languages or cannot be identified."
         )
     else:

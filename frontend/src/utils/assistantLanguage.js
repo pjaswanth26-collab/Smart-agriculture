@@ -21,7 +21,6 @@ export const LANGUAGES = [
   { code: 'sa', label: 'संस्कृतम् (Sanskrit)', speech: 'sa-IN' },
   { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)', speech: 'sat-IN' },
   { code: 'sd', label: 'سنڌي (Sindhi)', speech: 'sd-IN' },
-  { code: 'ur', label: 'اردو (Urdu)', speech: 'ur-IN' },
 ]
 
 const defaultPreference = { language: 'en', microphoneLanguage: 'en' }

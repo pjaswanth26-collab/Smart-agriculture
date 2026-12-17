@@ -86,7 +86,7 @@ Report sections distinguish visible symptoms from possible diseases, pests, and 
 
 ### Voice Assistant
 
-Open **AI Assistant** after signing in. Choose English or one of India’s 22 scheduled languages, including Kannada, Telugu, Hindi, Tamil, and Marathi. Type a question in your script or select **Start listening** and allow microphone access. You can switch languages during the conversation. The assistant saves the preference for your account in this browser and stores successful chat turns on the server.
+Open **AI Assistant** after signing in. Choose English or one of the 21 available Indian languages, including Kannada, Telugu, Hindi, Tamil, and Marathi. Type a question in your script or select **Start listening** and allow microphone access. You can switch languages during the conversation. The assistant saves the preference for your account in this browser and stores successful chat turns on the server.
 
 **Detect typed language automatically** asks the configured chat model to identify the language of the latest typed message and respond in that language. The microphone uses the last explicitly selected language. Use a Gemini, OpenAI, or Ollama model that can answer in the chosen language. If credentials are missing or the provider cannot answer, the assistant explains the issue and keeps the typed question in the composer. English can still return labeled guidance from the local tools.
 
@@ -94,7 +94,7 @@ The microphone uses the browser’s speech service or the server’s local Whisp
 
 **Interrupt and ask** stops playback and starts a new question. **Listen again after each spoken reply** starts a new listening turn after successful playback. You can stop the voice session or continue by typing. Browser speech recognition may send audio to the browser’s speech provider. In that mode, AgroNexa receives only the transcript.
 
-Tests cover all 23 language choices, provider response handling, conversation history, and speech routing with test doubles. Real reply quality varies by chat model. Local microphone recording is offered only for language codes present in the installed Whisper model; other languages can use browser recognition where available. Spoken replies require a matching system voice or the optional local Kannada voice.
+Tests cover all 22 language choices, provider response handling, conversation history, and speech routing with test doubles. Real reply quality varies by chat model. Local microphone recording is offered only for language codes present in the installed Whisper model. Other languages can use browser recognition where available. Spoken replies need a matching browser or server voice.
 
 If the browser speech service cannot listen, enable local Whisper transcription. In PowerShell from `backend/`:
 
@@ -120,6 +120,8 @@ The same speech runtime can also use Telugu, Hindi, and Tamil voices. With those
 ```
 
 Restart AgroNexa, choose a language in **AI Assistant**, and keep **Voice Reply On**. Use **Read aloud** if the browser blocks automatic playback. These local voice models are licensed for noncommercial use. [Kannada model](https://huggingface.co/facebook/mms-tts-kan), [Telugu model](https://huggingface.co/facebook/mms-tts-tel), [Hindi model](https://huggingface.co/facebook/mms-tts-hin), [Tamil model](https://huggingface.co/facebook/mms-tts-tam).
+
+For a clearer optional online voice in Kannada, Telugu, Hindi, or Tamil, install `requirements-online-voice.txt` in the backend virtual environment, set `ENABLE_ONLINE_VOICES=true` in `backend/.env`, and restart the API. In the assistant, select **Microsoft neural voice (online)** under **Reply voice**. This setting sends the reply text to Microsoft for synthesis and requires an internet connection. The local voice remains the default. [Speech client](https://github.com/rany2/edge-tts).
 
 - SQLite database: `backend/agronexa.db` (created when the API starts).
 - Back up this file before moving or replacing a local database.

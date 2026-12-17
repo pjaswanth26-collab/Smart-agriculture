@@ -165,12 +165,12 @@ for (const [locale, message] of [
     async play() { this.played = true }
     pause() { this.paused = true }
   }
-  f.callbacks.hasLocalVoice = language => language === locale
-  f.callbacks.localVoiceAudio = async (text, language) => {
+  const fetchAudio = async (text, language) => {
     assert.equal(text, message)
     assert.equal(language, locale)
     return new Blob(['audio'])
   }
+  f.callbacks.serverVoice = language => language === locale ? fetchAudio : null
   const voice = createVoiceConversation(f.browser, f.callbacks)
   voice.play(message, locale, 1)
   await Promise.resolve()
@@ -190,8 +190,7 @@ test('long local voice replies play every chunk in order', async () => {
     async play() {}
     pause() {}
   }
-  f.callbacks.hasLocalVoice = () => true
-  f.callbacks.localVoiceAudio = async (text, locale) => {
+  f.callbacks.serverVoice = () => async (text, locale) => {
     assert.equal(locale, 'hi-IN')
     assert.ok(Array.from(text).length <= 650)
     requests.push(text)

@@ -15,7 +15,7 @@ from app.database import get_db
 from app.models import AIConversation
 from app.models import User
 from app.routers.auth import require_current_user
-from app.services import local_speech, local_voice
+from app.services import local_speech, local_voice, online_voice
 from app.services.ai_assistant import (
     AIReplyUnavailable,
     SUPPORTED_LANGUAGES,
@@ -50,6 +50,7 @@ def speech_status(_: User = Depends(require_current_user)) -> dict:
         "local_available": local_speech.available(),
         "local_languages": sorted(local_speech.available_languages() & SUPPORTED_LANGUAGES.keys()),
         "local_voices": [locale for locale in local_voice.VOICES if local_voice.available(locale)],
+        "online_voices": list(online_voice.VOICES) if online_voice.enabled() else [],
     }
 
 
@@ -86,6 +87,21 @@ async def speak(payload: LocalSpeechRequest, _: User = Depends(require_current_u
 @router.post("/speak-kannada")
 async def speak_kannada(payload: SpeechText, _: User = Depends(require_current_user)) -> Response:
     return await _speak_locally(payload.text, "kn-IN")
+
+
+@router.post("/speak-online")
+async def speak_online(payload: LocalSpeechRequest, _: User = Depends(require_current_user)) -> Response:
+    if not online_voice.enabled():
+        raise HTTPException(503, "Online voices are disabled on this server.")
+    language = normalize_language(payload.language)
+    locale = SUPPORTED_LANGUAGES.get(language, {}).get("speech_code")
+    if locale not in online_voice.VOICES:
+        raise HTTPException(422, "This language has no configured online voice.")
+    try:
+        audio = await online_voice.synthesize(payload.text, locale)
+    except Exception as exc:
+        raise HTTPException(503, "The online voice service could not respond. Try again or switch to a local voice.") from exc
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/transcribe")

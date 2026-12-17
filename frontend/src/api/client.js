@@ -183,6 +183,9 @@ export const fetchSpeechStatus = async (signal) =>
 export const fetchLocalVoiceAudio = async (text, language, signal) =>
   (await apiClient.post('/api/ai/speak', { text, language }, { responseType: 'blob', signal, timeout: 45000 })).data
 
+export const fetchOnlineVoiceAudio = async (text, language, signal) =>
+  (await apiClient.post('/api/ai/speak-online', { text, language }, { responseType: 'blob', signal, timeout: 35000 })).data
+
 export async function transcribeVoiceQuestion(audio, language, signal) {
   const form = new FormData()
   form.append('audio', audio, 'question.webm')

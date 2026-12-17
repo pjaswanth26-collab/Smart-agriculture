@@ -71,7 +71,7 @@ export function createVoiceConversation(browser, callbacks) {
     callbacks.state('error')
   }
 
-  async function speakLocally(reply, language, rate, resume) {
+  async function speakOnServer(reply, language, rate, resume, fetchAudio) {
     const request = new AbortController()
     const chunks = splitSpeechText(reply)
     let objectUrl
@@ -104,7 +104,7 @@ export function createVoiceConversation(browser, callbacks) {
       }
       try {
         audioTimer = setTimeout(() => fail('Audio playback took too long. The answer is available in chat.'), 120000)
-        const blob = await callbacks.localVoiceAudio(chunks[index], language, request.signal)
+        const blob = await fetchAudio(chunks[index], language, request.signal)
         if (playback !== request) return
         objectUrl = browser.URL.createObjectURL(blob)
         audio = new browser.Audio(objectUrl)
@@ -127,8 +127,9 @@ export function createVoiceConversation(browser, callbacks) {
 
   function speak(reply, language, rate, resume) {
     if (recognition || closing) return fail('The microphone is still closing. Try audio playback again in a moment.')
-    if (callbacks.hasLocalVoice?.(language) && browser.Audio) {
-      return speakLocally(reply, language, rate, resume)
+    const fetchAudio = callbacks.serverVoice?.(language)
+    if (fetchAudio && browser.Audio) {
+      return speakOnServer(reply, language, rate, resume, fetchAudio)
     }
     if (!synthesis || !browser.SpeechSynthesisUtterance) {
       fail('Spoken replies are unavailable in this browser. The answer is available in chat.')
