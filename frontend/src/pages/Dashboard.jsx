@@ -599,7 +599,7 @@ export default function Dashboard() {
             <Link
               key={to}
               to={to}
-              className={`${panel} group p-4 transition hover:-translate-y-1 hover:border-emerald-200/25 hover:bg-[#164a34]`}
+              className={`${panel} dashboard-module-card group p-4 transition hover:-translate-y-1 hover:border-emerald-200/25 hover:bg-[#164a34]`}
             >
 
               <div className="inline-flex rounded-xl border border-emerald-200/10 bg-emerald-200/10 p-3 text-[#c8e69b]">
