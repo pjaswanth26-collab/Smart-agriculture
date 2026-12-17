@@ -229,10 +229,10 @@ export default function AgroNexaAI() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold !text-red-600">AgroNexa AI Voice Assistant</h1>
-          <p className="text-sm !text-black dark:!text-white">
+          <p className="text-sm !text-black">
             Chat in English and 21 Indian languages. Voice support depends on the speech engines available for your language.
           </p>
-          <p className="mt-1 text-xs !text-black dark:!text-white">Agricultural knowledge answers may include dated references from AgroNexa’s local library; it is not a live official database.</p>
+          <p className="mt-1 text-xs !text-black">Agricultural knowledge answers may include dated references from AgroNexa’s local library; it is not a live official database.</p>
           {(!speechSupported || !speechOutputSupported) && (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
               {!speechSupported && 'Voice input is unavailable. '}{!speechOutputSupported && 'Spoken replies are unavailable. '}Text chat remains available.
