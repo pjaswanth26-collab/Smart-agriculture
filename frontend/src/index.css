@@ -2,70 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Single source of truth for the warm palette. The existing ThemeProvider
+   toggles .dark on <html>; individual components retain their own surfaces. */
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-zinc-950 dark:text-zinc-100;
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  }
-}
-
-/* Custom range slider accent for agricultural theme */
-input[type='range'] {
-  accent-color: #15803d;
-}
-
-/* Print-friendly styles for downloadable/printable Plant & Soil Reports */
-@media print {
-  header,
-  aside,
-  .no-print {
-    display: none !important;
-  }
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
-}
-
-
-.form-control-contrast {
-  --field-text: #1f2937;
-  --field-background: #ffffff;
-  --field-placeholder: #4b5563;
-  color-scheme: light;
-  color: var(--field-text);
-  background-color: var(--field-background);
-}
-
-.dark .form-control-contrast {
-  --field-text: #f9fafb;
-  --field-background: #1f2937;
-  --field-placeholder: #d1d5db;
-  color-scheme: dark;
-}
-
-.form-control-contrast option {
-  color: var(--field-text);
-  background-color: var(--field-background);
-}
-
-.form-control-contrast option[value=''],
-.form-control-contrast::placeholder {
-  color: var(--field-placeholder);
-  opacity: 1;
-}
-
-.form-control-contrast:focus {
-  border-color: #059669;
-  outline: 2px solid #059669;
-  outline-offset: 1px;
-}
-
-
-/* Warm Light / Dark themes. Existing Navbar and Settings switches control .dark.
-   Scope overrides to the selected theme so light mode is never forced dark. */
-@layer utilities {
-  :root:not(.dark) {
+  :root {
     color-scheme: light;
     --ag-page: #faf3e8;
     --ag-panel: #fffaf2;
@@ -74,8 +14,6 @@ input[type='range'] {
     --ag-heading: #9a4b08;
     --ag-border: #d8bfa6;
     --ag-input: #fffdf8;
-    --ag-button: #704321;
-    --ag-button-hover: #925728;
   }
   :root.dark {
     color-scheme: dark;
@@ -86,120 +24,66 @@ input[type='range'] {
     --ag-heading: #f59e0b;
     --ag-border: #514034;
     --ag-input: #30261f;
-    --ag-button: #463022;
-    --ag-button-hover: #654126;
   }
-
-  html, body, #root {
-    background-color: var(--ag-page) !important;
-    color: var(--ag-text) !important;
-  }
-  #root :is(main, nav, header, footer, aside) {
-    background-color: var(--ag-page) !important;
-    color: var(--ag-text) !important;
-  }
-  #root :is(section, article, form, fieldset),
-  #root div[class*="rounded-"][class*="bg-"],
-  #root div[class*="shadow-"][class*="bg-"] {
-    background-color: var(--ag-panel) !important;
-    border-color: var(--ag-border) !important;
-    color: var(--ag-text) !important;
-  }
-  #root div[class*="bg-slate-50"],
-  #root div[class*="bg-white"]:not([class*="rounded-"]),
-  #root div[class*="bg-zinc-950"] {
-    background-color: var(--ag-page) !important;
-  }
-  #root :is(p, span, small, label, a, strong, em, li, td, th) {
-    color: var(--ag-text) !important;
-    opacity: 1 !important;
-  }
-  #root :is(h1, h2, h3, h4, h5, h6) {
-    color: var(--ag-heading) !important;
-    opacity: 1 !important;
-  }
-  #root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
-    background-color: var(--ag-input) !important;
-    border-color: var(--ag-border) !important;
-    color: var(--ag-text) !important;
-    -webkit-text-fill-color: var(--ag-text) !important;
-  }
-  #root select option {
-    background-color: var(--ag-input) !important;
-    color: var(--ag-text) !important;
-    -webkit-text-fill-color: var(--ag-text) !important;
-  }
-  #root :is(input, textarea)::placeholder {
-    color: var(--ag-muted) !important;
-    opacity: 1 !important;
-  }
-  #root button {
-    background-color: var(--ag-button) !important;
-    border-color: var(--ag-border) !important;
-    color: #fff7ed !important;
-    -webkit-text-fill-color: #fff7ed !important;
-  }
-  #root button :is(span, small) {
-    color: #fff7ed !important;
-  }
-  #root button:hover:not(:disabled) {
-    background-color: var(--ag-button-hover) !important;
-  }
-  #root :is(button, input, textarea, select):focus-visible {
-    outline: 2px solid var(--ag-heading) !important;
-    outline-offset: 2px;
+  body {
+    background: var(--ag-page);
+    color: var(--ag-text);
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    transition: background-color 200ms, color 200ms;
   }
 }
 
-
-/* Dashboard Smart Farming Tools: preserve legibility in both themes.
-   The cards use a dark green background, so their text must not inherit
-   the warm light theme's dark brown foreground. */
-@layer utilities {
-  #root a.dashboard-module-card {
-    background-color: #103b2b !important;
-    border-color: #4c7863 !important;
-    color: #fff7ed !important;
-  }
-  #root a.dashboard-module-card:hover {
-    background-color: #164a34 !important;
-  }
-  #root a.dashboard-module-card h3 {
-    color: #ffcf83 !important;
-  }
-  #root a.dashboard-module-card p,
-  #root a.dashboard-module-card span {
-    color: #f8f1e7 !important;
-    opacity: 1 !important;
-  }
-  #root a.dashboard-module-card > div:first-child {
-    background-color: #fff7ed !important;
-    color: #103b2b !important;
-  }
+/* Only explicit form-control-contrast inputs get these colors. */
+.form-control-contrast {
+  color: #24180f;
+  background-color: #fffdf8;
+  color-scheme: light;
 }
+.dark .form-control-contrast {
+  color: #f8f1e7;
+  background-color: #30261f;
+  color-scheme: dark;
+}
+.form-control-contrast option { color: inherit; background: var(--ag-input); }
+.form-control-contrast::placeholder { color: var(--ag-muted); opacity: 1; }
+.form-control-contrast:focus-visible { outline: 2px solid var(--ag-heading); outline-offset: 2px; }
+input[type='range'] { accent-color: #b76b24; }
 
-/* Banner buttons have intentionally different surfaces; never force
-   the generic theme's dark text onto the pale recommendation button. */
-@layer utilities {
-  #root a.dashboard-explore-btn,
-  #root a.dashboard-explore-btn:hover {
-    background-color: #e2f0bd !important;
-    color: #17432e !important;
-    opacity: 1 !important;
-  }
-  #root a.dashboard-explore-btn :is(span, strong, small) {
-    color: #17432e !important;
-    opacity: 1 !important;
-  }
-  #root a.dashboard-manage-btn {
-    background-color: #17694b !important;
-    color: #ffffff !important;
-    border-color: #a5e1c7 !important;
-  }
-  #root a.dashboard-manage-btn:hover {
-    background-color: #12583f !important;
-  }
-  #root a.dashboard-manage-btn :is(span, strong, small) {
-    color: #ffffff !important;
-  }
+/* Dashboard has legacy dark-green panels. Keep their original dark surface
+   and explicitly pair them with readable text in both light and dark modes. */
+.dashboard-module-card {
+  background: #103b2b !important;
+  border-color: #4c7863 !important;
+  color: #fff7ed !important;
+}
+.dashboard-module-card:hover { background: #164a34 !important; }
+.dashboard-module-card h3 { color: #ffcf83 !important; }
+.dashboard-module-card p,
+.dashboard-module-card span { color: #f8f1e7 !important; opacity: 1; }
+.dashboard-module-card > div:first-child {
+  background: #fff7ed !important;
+  color: #103b2b !important;
+}
+.dashboard-explore-btn,
+.dashboard-explore-btn:hover {
+  background: #e2f0bd !important;
+  color: #17432e !important;
+}
+.dashboard-manage-btn {
+  background: #17694b !important;
+  color: #fff !important;
+  border-color: #a5e1c7 !important;
+}
+.dashboard-manage-btn:hover { background: #12583f !important; }
+
+/* Dashboard uses a dark background in either theme; text should match it.
+   Explicitly scope this to the dashboard, not the entire application. */
+.ag-dashboard { background: #0d0b0a !important; color: #f8f1e7 !important; }
+.ag-dashboard h2, .ag-dashboard h3 { color: #ffcf83; }
+.ag-dashboard p { color: #f8f1e7; }
+.ag-dashboard .dashboard-module-card p { color: #f8f1e7 !important; }
+
+@media print {
+  header, aside, .no-print { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
 }
