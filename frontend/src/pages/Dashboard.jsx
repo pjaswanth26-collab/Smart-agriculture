@@ -228,7 +228,7 @@ export default function Dashboard() {
 
               <Link
                 to="/recommend-crop"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#e2f0bd] px-4 py-2.5 text-xs font-bold text-[#17432e] transition hover:bg-white"
+                className="dashboard-explore-btn inline-flex items-center gap-2 rounded-xl bg-[#e2f0bd] px-4 py-2.5 text-xs font-bold text-[#17432e] transition hover:bg-white"
               >
                 Explore Recommendations
                 <ArrowUpRight size={14} />
@@ -236,7 +236,7 @@ export default function Dashboard() {
 
               <Link
                 to="/farms"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                className="dashboard-manage-btn inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
               >
                 Manage Farms
                 <ArrowRight size={14} />
