@@ -13,7 +13,8 @@ from app.database import get_db
 from app.models import Farm, PlantFollowUp, PlantReport, RecommendationHistory
 from app.routers.auth import require_current_user
 from app.schemas import MANDATORY_DISCLAIMER
-from app.services.plant_doctor import analyze_plant_submission
+from app.services.plant_doctor import IMAGE_MIME_TYPES, analyze_plant_submission
+from app.services.plant_vision import VisionUnavailable
 
 router = APIRouter(prefix="/api/plant-doctor", tags=["AI Plant Doctor"])
 
@@ -33,6 +34,7 @@ async def analyze_plant(
     symptoms_text: str = Form(default="", max_length=1000),
     environment_notes: str = Form(default="", max_length=1000),
     ai_execution_mode: str = Form(default="hybrid"),
+    language: str = Form(default="en-IN", max_length=12),
     farm_id: Optional[int] = Form(default=None),
     db: Session = Depends(get_db),
     current_user=Depends(require_current_user),
@@ -44,11 +46,14 @@ async def analyze_plant(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
 
     files_bytes = []
-    for f in files:
+    for index, f in enumerate(files):
+        mime = (f.content_type or "").strip().lower()
+        if mime not in IMAGE_MIME_TYPES.values():
+            raise HTTPException(415, f"Photo {index + 1}: select a JPEG, PNG, or WebP image.")
         raw = await f.read(MAX_IMAGE_BYTES + 1)
         if len(raw) > MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{f.filename} exceeds 10 MB limit.")
-        files_bytes.append((f.filename or "upload.jpg", raw))
+            raise HTTPException(413, f"Photo {index + 1} exceeds the 10 MB limit.")
+        files_bytes.append((f.filename or "upload.jpg", raw, mime))
 
     try:
         result = await analyze_plant_submission(
@@ -58,12 +63,16 @@ async def analyze_plant(
             symptoms_text=symptoms_text,
             environment_notes=environment_notes,
             ai_execution_mode=ai_execution_mode,
+            language=language,
         )
+    except VisionUnavailable as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
     if not result.get("accepted"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.get("message"))
+        code = 415 if result.get("reason") == "mime_mismatch" else 400
+        raise HTTPException(status_code=code, detail=result.get("message"))
 
     ident = result["sections"]["A_identification"]
     health = result["sections"]["B_health_assessment"]

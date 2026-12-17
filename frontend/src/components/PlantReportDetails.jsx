@@ -16,6 +16,7 @@ function Section({ title, children }) {
 
 export default function PlantReportDetails({ report, reportId }) {
   const [speaking, setSpeaking] = useState(false)
+  const [voiceError, setVoiceError] = useState('')
   useEffect(() => () => window.speechSynthesis?.cancel(), [report])
   const sections = report?.sections
   if (!sections) return null
@@ -46,14 +47,24 @@ export default function PlantReportDetails({ report, reportId }) {
       setSpeaking(false)
       return
     }
+    setVoiceError('')
+    const language = report.language || 'en-IN'
+    const voices = window.speechSynthesis.getVoices()
+    const voice = voices.find(item => item.lang.toLowerCase() === language.toLowerCase())
+      || voices.find(item => item.lang.split('-')[0] === language.split('-')[0])
+    if (!voice && language !== 'en-IN') {
+      setVoiceError('There is no matching voice for this report language. The written report remains available.')
+      return
+    }
     const concerns = groups.flatMap(([label, findings]) =>
       findings?.length ? [`${label}: ${findings.map(item => item.name).join(', ')}.`] : [])
     const text = [
-      identity.common_name, identity.scientific_name, health.status,
+      identity.common_name, identity.scientific_name, health.summary || health.status,
       ...concerns, ...(sections.D_immediate_actions || []), followup, evidence.uncertainty_note,
     ].filter(Boolean).join(' ')
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'en-IN'
+    utterance.lang = language
+    if (voice) utterance.voice = voice
     utterance.onend = utterance.onerror = () => setSpeaking(false)
     setSpeaking(true)
     window.speechSynthesis.speak(utterance)
@@ -77,8 +88,9 @@ export default function PlantReportDetails({ report, reportId }) {
           )}
         </div>
       </div>
+      {voiceError && <p role="status" className="text-sm">{voiceError}</p>}
       <Section title="Health and visible symptoms">
-        <p>{health.status}</p>
+        <p>{health.summary || health.status}</p>
         <List items={health.visible_abnormalities} empty="No supported observations to list." />
       </Section>
       {groups.map(([title, findings], index) => (

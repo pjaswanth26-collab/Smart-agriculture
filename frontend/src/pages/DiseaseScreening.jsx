@@ -4,9 +4,11 @@ import { Link } from 'react-router-dom'
 import { analyzePlantDoctor, getErrorMessage } from '../api/client'
 import DisclaimerBanner from '../components/DisclaimerBanner'
 import PlantReportDetails from '../components/PlantReportDetails'
+import { LANGUAGES, getAssistantLanguage, readLanguagePreference } from '../utils/assistantLanguage'
 
 const panel = 'rounded-2xl border border-stone-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900'
 const field = 'mt-1 block w-full rounded-lg border border-stone-300 bg-transparent px-3 py-2 font-normal dark:border-zinc-600'
+const reportLanguages = LANGUAGES.filter(item => ['en', 'kn', 'te', 'hi', 'ta', 'mr'].includes(item.code))
 
 export default function DiseaseScreening() {
   const [files, setFiles] = useState([])
@@ -16,6 +18,10 @@ export default function DiseaseScreening() {
   const [environment, setEnvironment] = useState('')
   const [part, setPart] = useState('leaf')
   const [mode, setMode] = useState('hybrid')
+  const [language, setLanguage] = useState(() => {
+    const saved = getAssistantLanguage(readLanguagePreference().language)
+    return reportLanguages.includes(saved) ? saved.speech : 'en-IN'
+  })
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -52,6 +58,7 @@ export default function DiseaseScreening() {
     form.append('environment_notes', environment)
     form.append('plant_part', part)
     form.append('ai_execution_mode', mode)
+    form.append('language', language)
     try {
       setResult(await analyzePlantDoctor(form))
     } catch (err) {
@@ -113,10 +120,17 @@ export default function DiseaseScreening() {
             </label>
             <label className="block font-medium">Analysis mode
               <select value={mode} onChange={event => setMode(event.target.value)} className={`form-control-contrast ${field}`}>
-                <option value="hybrid">Gemini vision when configured</option>
+                <option value="hybrid">Gemini image analysis</option>
                 <option value="local">Local photo quality checks</option>
               </select>
             </label>
+            {mode === 'hybrid' && (
+              <label className="block font-medium">Report language
+                <select value={language} onChange={event => setLanguage(event.target.value)} className={`form-control-contrast ${field}`}>
+                  {reportLanguages.map(item => <option key={item.code} value={item.speech}>{item.label}</option>)}
+                </select>
+              </label>
+            )}
             {mode === 'hybrid' && <p className="text-xs text-stone-600 dark:text-zinc-300">When Gemini is configured, the photos and field notes are sent to Google for analysis.</p>}
             <button disabled={!files.length || loading} className="flex w-full items-center justify-center gap-2 rounded-lg bg-stone-200 px-4 py-2.5 font-semibold disabled:opacity-60 dark:bg-zinc-700">
               {loading ? <Loader2 size={16} className="animate-spin" /> : <ScanSearch size={16} />}

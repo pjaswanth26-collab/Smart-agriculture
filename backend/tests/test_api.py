@@ -301,31 +301,55 @@ def vision_payload(**overrides):
 
 def test_plant_doctor_multiphoto_gemini_and_privacy(monkeypatch):
     import json
-    import httpx
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
     from app.services import plant_vision
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    original_client = httpx.AsyncClient
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-test-model")
 
-    def respond(request):
-        assert request.headers["x-goog-api-key"] == "test-key"
-        assert b"test-key" not in request.url.raw_path
-        body = json.loads(request.content)
-        assert sum("inlineData" in part for part in body["contents"][0]["parts"]) == 2
-        return httpx.Response(200, json={"candidates": [{
-            "finishReason": "STOP",
-            "content": {"parts": [{"text": json.dumps(vision_payload())}]},
-        }]})
+    async def respond(model, contents, config):
+        assert model == "gemini-test-model"
+        images = [part.inline_data for part in contents if part.inline_data]
+        assert len(images) == 3
+        for item in images:
+            assert item.mime_type == "image/jpeg"
+            with Image.open(io.BytesIO(item.data)) as decoded:
+                assert decoded.format == "JPEG"
+                assert decoded.width > 64
+        assert config.response_mime_type == "application/json"
+        assert "Kannada" in config.system_instruction
+        return SimpleNamespace(
+            candidates=[SimpleNamespace(finish_reason=plant_vision.types.FinishReason.STOP)],
+            text=json.dumps(vision_payload(treatments=["Confirm the cause before treatment."], prevention=["Check leaves regularly."])),
+        )
 
-    monkeypatch.setattr(plant_vision.httpx, "AsyncClient", lambda **kwargs: original_client(
-        transport=httpx.MockTransport(respond), **kwargs
-    ))
-    result = client.post("/api/plant-doctor/analyze", files=[plant_upload(), plant_upload()])
+    @asynccontextmanager
+    async def sdk_context():
+        yield SimpleNamespace(models=SimpleNamespace(generate_content=respond))
+
+    def make_client(api_key, http_options):
+        assert api_key == "test-key"
+        assert http_options.timeout == 25000
+        return SimpleNamespace(aio=sdk_context())
+
+    monkeypatch.setattr(plant_vision.genai, "Client", make_client)
+    uploads = [plant_upload()]
+    with Image.open(io.BytesIO(plant_upload()[1][1])) as image:
+        for image_format in ("PNG", "WEBP"):
+            encoded = io.BytesIO()
+            image.save(encoded, image_format)
+            uploads.append(("files", (f"sample.{image_format.lower()}", encoded.getvalue(), f"image/{image_format.lower()}")))
+    result = client.post("/api/plant-doctor/analyze", files=uploads, data={"language": "kn-IN"})
     assert result.status_code == 200, result.text
     report = result.json()
-    assert report["images_analyzed"] == 2
+    assert report["images_analyzed"] == 3
+    assert report["language"] == "kn-IN"
     assert report["sections"]["A_identification"]["common_name"] == "Tomato"
     assert report["sections"]["B_health_assessment"]["findings"]["pests"][0]["name"] == "Possible leaf miner"
+    assert report["sections"]["A_identification"]["confidence"] is None
+    assert "Check leaves regularly." in report["sections"]["E_precautions_and_prevention"]
     report_id = report["report_id"]
     assert any(item["id"] == report_id for item in client.get("/api/plant-doctor/reports").json())
     assert not any(item["id"] == report_id for item in other_client.get("/api/plant-doctor/reports").json())
@@ -340,8 +364,13 @@ def test_plant_doctor_no_key_and_blur(monkeypatch):
 
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={"crop_hint": "Mango"})
+    assert result.status_code == 503
+    assert "GEMINI_API_KEY" in result.json()["detail"]
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()], data={
+        "crop_hint": "Mango", "ai_execution_mode": "local",
+    })
     assert result.status_code == 200, result.text
-    assert result.json()["analysis_mode"]["vision_status"] == "unavailable"
+    assert result.json()["analysis_mode"]["vision_status"] == "not_requested"
     assert result.json()["sections"]["A_identification"]["common_name"] == "Unidentified plant"
     image = Image.open(io.BytesIO(plant_upload()[1][1]))
     output = io.BytesIO()
@@ -361,8 +390,8 @@ def test_plant_doctor_provider_failure_and_uncertainty(monkeypatch):
 
     monkeypatch.setattr(GeminiVision, "assess", offline)
     result = client.post("/api/plant-doctor/analyze", files=[plant_upload()])
-    assert result.status_code == 200
-    assert result.json()["images_analyzed"] == 0
+    assert result.status_code == 503
+    assert "could not complete" in result.json()["detail"]
 
     async def uncertain(*args):
         return VisionAssessment.model_validate(vision_payload(identity_certainty="low"))
@@ -383,6 +412,48 @@ def test_plant_doctor_provider_failure_and_uncertainty(monkeypatch):
     output = io.BytesIO()
     image.save(output, "JPEG")
     assert client.post("/api/plant-doctor/analyze", files=[plant_upload(output.getvalue())]).status_code == 400
+
+
+@pytest.mark.parametrize(("provider_code", "expected_code", "message"), [
+    (400, 503, "API key"),
+    (429, 429, "quota"),
+    (504, 504, "timed out"),
+    (503, 503, "could not complete"),
+])
+def test_plant_doctor_provider_errors_are_actionable_and_private(monkeypatch, provider_code, expected_code, message):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from app.services import plant_vision
+
+    monkeypatch.setenv("GEMINI_API_KEY", "private-test-key")
+    before = client.get("/api/plant-doctor/reports").json()
+
+    async def respond(**kwargs):
+        raise plant_vision.errors.ClientError(provider_code, {
+            "error": {"message": "Invalid API key: private-test-key" if provider_code == 400 else "private-test-key"},
+        })
+
+    @asynccontextmanager
+    async def sdk_context():
+        yield SimpleNamespace(models=SimpleNamespace(generate_content=respond))
+
+    monkeypatch.setattr(plant_vision.genai, "Client", lambda **kwargs: SimpleNamespace(aio=sdk_context()))
+    result = client.post("/api/plant-doctor/analyze", files=[plant_upload()])
+    assert result.status_code == expected_code, result.text
+    assert message in result.json()["detail"]
+    assert "private-test-key" not in result.text
+    assert client.get("/api/plant-doctor/reports").json() == before
+
+
+def test_plant_doctor_rejects_spoofed_mime_and_oversized_images():
+    path = "/api/plant-doctor/analyze"
+    mismatched = ("files", ("sample.png", plant_upload()[1][1], "image/png"))
+    assert client.post(path, files=[mismatched]).status_code == 415
+    corrupt = ("files", ("sample.jpg", b"\xff\xd8\xffcorrupt", "image/jpeg"))
+    assert client.post(path, files=[corrupt]).status_code == 400
+    oversized = ("files", ("sample.jpg", b"x" * (10 * 1024 * 1024 + 1), "image/jpeg"))
+    assert client.post(path, files=[oversized]).status_code == 413
 
 
 def test_ai_chat_uses_only_owner_history_and_preserves_reply_provider(monkeypatch):

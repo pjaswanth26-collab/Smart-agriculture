@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from app.ml.disease_detector import disease_detector
-from app.services.plant_vision import GeminiVision, VisionProvider, VisionUnavailable
+from app.services.plant_vision import DEFAULT_GEMINI_MODEL, REPORT_LANGUAGES, GeminiVision, VisionProvider, VisionUnavailable
 from app.services.rag_engine import rag_engine
 
 MIN_RESOLUTION = 64
@@ -111,7 +111,10 @@ PLANT_SPECIES_PROFILES: Dict[str, Dict[str, Any]] = {
 }
 
 
-def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
+IMAGE_MIME_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+
+
+def validate_image_quality_and_plant(image_bytes: bytes, declared_mime: str | None = None) -> Dict[str, Any]:
     """Check image integrity, sharpness, and exposure before vision assessment."""
     if not image_bytes:
         return {"valid": False, "reason": "empty", "message": "Uploaded image file is empty."}
@@ -120,8 +123,7 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
     is_valid_magic = (
         image_bytes.startswith(b"\xff\xd8\xff")  # JPEG
         or image_bytes.startswith(b"\x89PNG\r\n\x1a\n")  # PNG
-        or image_bytes[:4] == b"RIFF"  # WEBP
-        or image_bytes.startswith(b"BM")  # BMP
+        or (image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP")
     )
     if not is_valid_magic:
         return {
@@ -134,11 +136,20 @@ def validate_image_quality_and_plant(image_bytes: bytes) -> Dict[str, Any]:
 
     try:
         with Image.open(io.BytesIO(image_bytes)) as img:
+            if img.format not in IMAGE_MIME_TYPES or (
+                declared_mime is not None and IMAGE_MIME_TYPES[img.format] != declared_mime
+            ):
+                return {
+                    "valid": False, "reason": "mime_mismatch",
+                    "message": "The file contents do not match its JPEG, PNG, or WebP upload type.",
+                }
+            if img.width * img.height > 24_000_000:
+                return {"valid": False, "reason": "too_many_pixels", "message": "Use a photo below 24 megapixels."}
+            if getattr(img, "is_animated", False):
+                return {"valid": False, "reason": "animated_image", "message": "Upload a still photo instead of an animation."}
             img.verify()
         with Image.open(io.BytesIO(image_bytes)) as img:
             width, height = img.size
-            if width * height > 24_000_000:
-                return {"valid": False, "reason": "too_many_pixels", "message": "Use a photo below 24 megapixels."}
             fmt = img.format or "UNKNOWN"
             rgb_img = img.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
             arr = np.asarray(rgb_img, dtype=np.float32) / 255.0
@@ -227,24 +238,27 @@ def _vision_image(raw: bytes) -> bytes:
 
 
 async def analyze_plant_submission(
-    files_bytes: List[Tuple[str, bytes]],
+    files_bytes: List[Tuple[str, bytes, str]],
     plant_part: str = "leaf",
     crop_hint: str = "",
     symptoms_text: str = "",
     environment_notes: str = "",
     ai_execution_mode: str = "hybrid",
+    language: str = "en-IN",
     provider: VisionProvider | None = None,
 ) -> Dict[str, Any]:
     """Assess accepted images and preserve the established saved report sections."""
     mode = ai_execution_mode.strip().lower()
     if mode not in {"local", "hybrid"}:
         raise ValueError("Analysis mode must be 'hybrid' or 'local'.")
+    if language not in REPORT_LANGUAGES:
+        raise ValueError("Select a supported Plant Doctor report language.")
     if not 1 <= len(files_bytes) <= 5:
         return {"accepted": False, "message": "Upload between one and five photos."}
 
     validations = []
-    for index, (_, raw) in enumerate(files_bytes):
-        check = validate_image_quality_and_plant(raw)
+    for index, (_, raw, mime) in enumerate(files_bytes):
+        check = validate_image_quality_and_plant(raw, mime)
         if not check["valid"]:
             return {**check, "accepted": False, "message": f"Photo {index + 1}: {check['message']}"}
         validations.append(check)
@@ -254,18 +268,15 @@ async def analyze_plant_submission(
     vision_status = "not_requested"
     if mode == "hybrid":
         key = os.getenv("GEMINI_API_KEY", "").strip()
-        if provider is None and key:
-            provider = GeminiVision(key, os.getenv("PLANT_VISION_MODEL", "gemini-2.5-flash"))
-        vision_status = "unavailable"
-        reason = "Vision analysis is unavailable because the server has no Gemini API key."
-        if provider:
-            context = f"Part: {plant_part}. Crop hint: {crop_hint}. Symptoms: {symptoms_text}. Field notes: {environment_notes}."
-            try:
-                vision = await provider.assess([_vision_image(raw) for _, raw in files_bytes], context)
-                vision_status = "used"
-                reason = None
-            except VisionUnavailable:
-                reason = "The vision provider did not return a usable assessment. Try again later."
+        if provider is None:
+            if not key:
+                raise VisionUnavailable("Gemini image analysis needs GEMINI_API_KEY in the backend environment.")
+            model = (os.getenv("GEMINI_MODEL", "").strip() or os.getenv("PLANT_VISION_MODEL", "").strip() or DEFAULT_GEMINI_MODEL)
+            provider = GeminiVision(key, model, language)
+        context = f"Part: {plant_part}. Crop hint: {crop_hint}. Symptoms: {symptoms_text}. Field notes: {environment_notes}."
+        vision = await provider.assess([_vision_image(raw) for _, raw, _ in files_bytes], context)
+        vision_status = "used"
+        reason = None
 
     if vision and vision.subject == "unrelated":
         return {"accepted": False, "reason": "non_plant", "message": NON_PLANT_MESSAGE}
@@ -314,6 +325,12 @@ async def analyze_plant_submission(
     if findings["nutrients"]:
         actions.insert(0, "Compare older and newer leaves and note recent watering and fertilizer changes.")
     followup = "Take new photos from the same angles in 3–5 days. Seek help sooner if damage spreads rapidly."
+    if vision:
+        actions = vision.immediate_actions or actions
+        precautions = (vision.precautions + vision.prevention) or precautions
+        if plant:
+            treatment = plant.treatments or treatment
+        followup = vision.follow_up or followup
     reference_query = " ".join(item["name"] for group in findings.values() for item in group)
     references = rag_engine.retrieve(reference_query, top_k=3) if reference_query else []
     first = validations[0]
@@ -334,6 +351,7 @@ async def analyze_plant_submission(
 
     return {
         "accepted": True,
+        "language": language,
         "image_hash": first["sha256"],
         "images_analyzed": len(files_bytes) if vision else 0,
         "images_checked": len(files_bytes),
@@ -347,7 +365,7 @@ async def analyze_plant_submission(
             "diagnostic_limit": limitations[0],
         },
         "simple_farmer_mode": {
-            "what_is_wrong": assessment_status,
+            "what_is_wrong": vision.health_summary if vision and vision.health_summary else assessment_status,
             "is_it_serious": disease["severity"] if disease else "Unconfirmed",
             "what_to_do_today": actions,
             "precautions": precautions,
@@ -367,6 +385,7 @@ async def analyze_plant_submission(
             },
             "B_health_assessment": {
                 "status": assessment_status,
+                "summary": vision.health_summary if vision else None,
                 "status_color": "orange" if plant and plant.health == "significant damage" else "yellow",
                 "visible_abnormalities": observations,
                 "possible_disease": disease["name"] if disease else "Undetermined",
