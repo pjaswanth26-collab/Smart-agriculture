@@ -1,5 +1,25 @@
 import { createLocalRecognition } from './localRecognition.js'
 
+function splitSpeechText(text) {
+  const characters = Array.from(text.trim())
+  const chunks = []
+  for (let start = 0; start < characters.length;) {
+    let end = Math.min(start + 650, characters.length)
+    if (end < characters.length) {
+      const window = characters.slice(start, end)
+      const sentence = window.findLastIndex((character, index) => /[.!?।॥]/u.test(character)
+        && /\s/u.test(characters[start + index + 1] || ''))
+      const space = window.findLastIndex(character => /\s/u.test(character))
+      if (sentence > 0) end = start + sentence + 1
+      else if (space > 0) end = start + space + 1
+    }
+    const chunk = characters.slice(start, end).join('').trim()
+    if (chunk) chunks.push(chunk)
+    start = end
+  }
+  return chunks
+}
+
 const recognitionErrors = {
   'not-allowed': 'Microphone access was denied. Allow it in the browser’s site settings, or type your question.',
   'service-not-allowed': 'This browser blocked its speech recognition service. You can type your question.',
@@ -53,43 +73,56 @@ export function createVoiceConversation(browser, callbacks) {
 
   async function speakLocally(reply, language, rate, resume) {
     const request = new AbortController()
+    const chunks = splitSpeechText(reply)
     let objectUrl
     let audio
     playback = request
-    const release = () => {
-      request.abort()
+    const releaseAudio = () => {
       if (audio) {
         audio.onended = audio.onerror = null
         audio.pause()
+        audio = null
       }
-      if (objectUrl) browser.URL.revokeObjectURL(objectUrl)
+      if (objectUrl) {
+        browser.URL.revokeObjectURL(objectUrl)
+        objectUrl = null
+      }
     }
-    cancelLocalPlayback = release
+    cancelLocalPlayback = () => {
+      request.abort()
+      releaseAudio()
+    }
     callbacks.state('speaking')
-    audioTimer = setTimeout(() => fail('Audio playback took too long. The answer is available in chat.'), 120000)
-    try {
-      const text = Array.from(reply).slice(0, 650).join('')
-      const blob = await callbacks.localVoiceAudio(text, language, request.signal)
-      if (playback !== request) return
-      objectUrl = browser.URL.createObjectURL(blob)
-      audio = new browser.Audio(objectUrl)
-      audio.playbackRate = rate
-      audio.onended = () => {
-        if (playback !== request) return
-        clearTimeout(audioTimer)
+    async function playChunk(index) {
+      clearTimeout(audioTimer)
+      if (index === chunks.length) {
         playback = null
         cancelLocalPlayback = null
-        release()
         callbacks.state('idle')
         if (continuous && resume) resumeTimer = setTimeout(resume, 300)
+        return
       }
-      audio.onerror = () => {
-        if (playback === request) fail('Audio could not play. The answer is available in chat.')
+      try {
+        audioTimer = setTimeout(() => fail('Audio playback took too long. The answer is available in chat.'), 120000)
+        const blob = await callbacks.localVoiceAudio(chunks[index], language, request.signal)
+        if (playback !== request) return
+        objectUrl = browser.URL.createObjectURL(blob)
+        audio = new browser.Audio(objectUrl)
+        audio.playbackRate = rate
+        audio.onended = () => {
+          if (playback !== request) return
+          releaseAudio()
+          void playChunk(index + 1)
+        }
+        audio.onerror = () => {
+          if (playback === request) fail('Audio could not play. The answer is available in chat.')
+        }
+        await audio.play()
+      } catch {
+        if (playback === request) fail('Audio could not play. Use Read aloud to retry or read the reply in chat.')
       }
-      await audio.play()
-    } catch {
-      if (playback === request) fail('Audio could not play. Use Read aloud to retry or read the reply in chat.')
     }
+    await playChunk(0)
   }
 
   function speak(reply, language, rate, resume) {

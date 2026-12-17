@@ -180,6 +180,36 @@ for (const [locale, message] of [
   assert.deepEqual(released, ['blob:kannada-test'])
 })
 
+test('long local voice replies play every chunk in order', async () => {
+  const f = fixture()
+  const requests = []
+  const players = []
+  f.browser.URL = { createObjectURL: () => 'blob:voice-test', revokeObjectURL() {} }
+  f.browser.Audio = class {
+    constructor() { players.push(this) }
+    async play() {}
+    pause() {}
+  }
+  f.callbacks.hasLocalVoice = () => true
+  f.callbacks.localVoiceAudio = async (text, locale) => {
+    assert.equal(locale, 'hi-IN')
+    assert.ok(Array.from(text).length <= 650)
+    requests.push(text)
+    return new Blob(['audio'])
+  }
+  const voice = createVoiceConversation(f.browser, f.callbacks)
+  const reply = 'मिट्टी की नमी जाँचें। '.repeat(65).trim()
+  voice.play(reply, 'hi-IN', 1)
+  await Promise.resolve()
+  for (let i = 0; i < players.length; i += 1) {
+    players[i].onended()
+    await Promise.resolve()
+  }
+  assert.ok(requests.length > 1)
+  assert.equal(requests.join(' '), reply)
+  assert.equal(f.states.at(-1), 'idle')
+})
+
 
 const multilingualTurns = [
   ["en-IN", "How do I care for tomato plants?", "Check the soil before watering."],
