@@ -62,43 +62,37 @@ input[type='range'] {
 }
 
 
-/* AgroNexa typography: red headings, black small text on white, white text on dark.
-   Override Tailwind text utilities only where contrast requires it. */
+/* Readable typography: dark text on light surfaces, white on dark surfaces. */
+@layer base {
+  body { color: #111111; }
+  h1, h2, h3, h4, h5, h6 { color: #dc2626; }
+  .dark body { color: #ffffff; }
+}
+
+/* Correct legacy utility text colors without hiding light-background copy. */
 @layer utilities {
-  h1, h2, h3, h4, h5, h6 { color: #dc2626 !important; }
-
-  /* Light surfaces: small copy and labels must never disappear as white. */
-  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50, .bg-stone-50, .bg-neutral-50)
-    :is(p, small, label, span, li, a, div)[class*="text-xs"],
-  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50, .bg-stone-50, .bg-neutral-50)
-    :is(p, small, label, span, li, a, div)[class*="text-sm"],
-  :root:not(.dark) :is(p, small, label, span, li, a, div)[class*="text-xs"][class*="text-white"],
-  :root:not(.dark) :is(p, small, label, span, li, a, div)[class*="text-sm"][class*="text-white"] {
-    color: #000000 !important;
-  }
-
-  /* Native dropdown text and options: readable even in dark mode. */
-  select.form-control-contrast,
-  select.form-control-contrast option {
+  :root:not(.dark) p,
+  :root:not(.dark) small,
+  :root:not(.dark) label,
+  :root:not(.dark) li {
     color: #111111 !important;
-    background: #ffffff !important;
+  }
+  :root:not(.dark) :is(.bg-white, .bg-slate-50, .bg-stone-50, .bg-gray-50, .bg-zinc-50)
+    :is(p, span, small, label, li) {
+    color: #111111 !important;
+    opacity: 1 !important;
+  }
+  :root:not(.dark) :is(h1, h2, h3, h4, h5, h6) { color: #dc2626 !important; }
+  select.form-control-contrast, select.form-control-contrast option {
+    color: #111111 !important;
     -webkit-text-fill-color: #111111 !important;
+    background-color: #ffffff !important;
     color-scheme: light;
   }
-  input.form-control-contrast, textarea.form-control-contrast {
-    color: #111111 !important;
-    background: #ffffff !important;
-  }
-
-  /* Dark controls and buttons retain white text. */
-  button[class*="bg-zinc-8"], button[class*="bg-zinc-9"],
-  button[class*="bg-slate-8"], button[class*="bg-slate-9"],
-  button[class*="bg-emerald-7"], button[class*="bg-red-"] {
-    color: #ffffff !important;
-  }
-  button[class*="bg-zinc-8"] *, button[class*="bg-zinc-9"] *,
-  button[class*="bg-slate-8"] *, button[class*="bg-slate-9"] *,
-  button[class*="bg-emerald-7"] *, button[class*="bg-red-"] * {
+  :root:not(.dark) button[class*="bg-zinc-8"],
+  :root:not(.dark) button[class*="bg-zinc-9"],
+  :root:not(.dark) button[class*="bg-emerald-7"],
+  :root:not(.dark) button[class*="bg-red-"] {
     color: #ffffff !important;
   }
 }
